@@ -1,0 +1,6 @@
+// Mutable reference return types are not supported.
+def identity(value: &mut int) : &mut int {
+  return value;
+}
+
+def main() {}

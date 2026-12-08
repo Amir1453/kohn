@@ -1,30 +1,56 @@
 // Compact reference types must match their spaced equivalents.
-// Passing references through functions also checks the nesting of mutability.
-def double_shared(value: &&int) : & &int {
-  return value;
+// Copying reference parameters into locals also checks the nesting of mutability.
+def double_shared(value: &&int) : int {
+  var equivalent = value : & &int;
+  return **equivalent;
 }
 
-def triple_shared(value: &&&int) : & & &int {
-  return value;
+def triple_shared(value: &&&int) : int {
+  var equivalent = value : & & &int;
+  return ***equivalent;
 }
 
-def quadruple_shared(value: &&&&int) : & & & &int {
-  return value;
+def quadruple_shared(value: &&&&int) : int {
+  var equivalent = value : & & & &int;
+  return ****equivalent;
 }
 
-def shared_mutable(value: &&mut int) : & &mut int {
-  return value;
+def shared_mutable(value: &&mut int) : int {
+  var equivalent = value : & &mut int;
+  return **equivalent;
 }
 
-def triple_mutable(value: & & &mut int) : &&&mut int {
-  return value;
+def triple_mutable(value: & & &mut int) : int {
+  var equivalent = value : &&&mut int;
+  return ***equivalent;
 }
 
-def mutable_outer(value: &mut &&int) : &mut & &int {
-  return value;
+def mutable_outer(value: &mut &&int) : int {
+  var equivalent = value : &mut & &int;
+  return ***equivalent;
 }
 
 def main() {
   print(true && true);
   print(true && false);
+
+  var x = 42 : int;
+  var shared = &x : &int;
+  var double = &shared : &&int;
+  var triple = &double : &&&int;
+  var quadruple = &triple : &&&&int;
+  print(double_shared(double));
+  print(triple_shared(triple));
+  print(quadruple_shared(quadruple));
+
+  var y = 43 : int;
+  var mutable = &mut y : &mut int;
+  var shared_mut = &mutable : &&mut int;
+  var triple_mut = &shared_mut : &&&mut int;
+  print(shared_mutable(shared_mut));
+  print(triple_mutable(triple_mut));
+
+  var chain = double : &&int;
+  var outer = &mut chain : &mut &&int;
+  print(mutable_outer(outer));
 }

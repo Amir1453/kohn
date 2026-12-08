@@ -1,0 +1,26 @@
+// Nested reference return types are also unsupported, in compact or spaced form.
+def double_shared(value: &&int) : & &int {
+  return value;
+}
+
+def triple_shared(value: &&&int) : & & &int {
+  return value;
+}
+
+def quadruple_shared(value: &&&&int) : & & & &int {
+  return value;
+}
+
+def shared_mutable(value: &&mut int) : & &mut int {
+  return value;
+}
+
+def triple_mutable(value: & & &mut int) : &&&mut int {
+  return value;
+}
+
+def mutable_outer(value: &mut &&int) : &mut & &int {
+  return value;
+}
+
+def main() {}

@@ -1,7 +1,7 @@
 var global = 7 : int;
 
-def identity(value: &mut int) : &mut int {
-    return value;
+def read(value: &mut int) : int {
+    return *value;
 }
 
 def set(value: &mut int, replacement: int) : int {
@@ -40,7 +40,7 @@ def main() {
     var reborrow = &mut *r : &mut int;
     print(set(reborrow, add(20, 2)));
     print(x);
-    print(*identity(r));
+    print(read(r));
     var shared = &x : &int;
     print(*shared);
 

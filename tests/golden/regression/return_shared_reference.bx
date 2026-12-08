@@ -1,0 +1,6 @@
+// Reference return types are not supported, even when returning a parameter.
+def identity(value: &int) : &int {
+  return value;
+}
+
+def main() {}
