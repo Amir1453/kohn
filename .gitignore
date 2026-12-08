@@ -7,5 +7,6 @@ bxc.exe
 *.s
 *.out
 *.bx
+!tests/golden/**/*.bx
 
 /md
