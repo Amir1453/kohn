@@ -6,6 +6,7 @@ use anyhow::bail;
 use crate::Symbol;
 use crate::backend::CodegenBackend;
 use crate::backend::x86;
+use crate::borrowck::{BorrowChecker, NonLexicalChecker};
 use crate::frontend::ast::{Declaration, ExpressionKind, Program};
 use crate::frontend::parser::ParseCtxt;
 use crate::frontend::{BXParser, Lexer, RetChecker, SemChecker, TypeChecker};
@@ -120,6 +121,8 @@ impl Driver {
 
             let mut kirie = MM::munch(cu_program, constants.clone());
             println!("{}", kirie);
+
+            BorrowChecker::<NonLexicalChecker>::check(&kirie);
 
             Optimizer::optimize(&mut kirie);
 

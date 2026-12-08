@@ -234,6 +234,12 @@ impl Label {
     }
 }
 
+#[derive(Copy, Clone, PartialEq, Hash, Eq)]
+pub enum BorrowKind {
+    Mutable,
+    Shared,
+}
+
 #[derive(Copy, Clone, Hash, PartialEq)]
 pub enum JumpOpcode {
     JZ,

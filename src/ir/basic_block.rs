@@ -257,6 +257,16 @@ impl petgraph::visit::Visitable for BasicBlocks {
     }
 }
 
+/// Represents a location in BasicBlocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Location {
+    /// Which block we are in.
+    pub block_idx: BlockIdx,
+    /// Which instruction in the block we are in.
+    // TODO swap to InstIdx.
+    pub inst_idx: u32,
+}
+
 crate::index::index_type!(BlockIdx);
 
 impl From<BlockIdx> for Label {
