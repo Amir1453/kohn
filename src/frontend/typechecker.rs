@@ -43,6 +43,8 @@ impl TypeChecker {
                         self.current_scope_insert_simple(*name, *ty);
                     }
 
+                    self.check_return_type(proc.return_type);
+
                     self.check_block(&mut proc.block);
 
                     self.scopes.pop();
@@ -63,6 +65,12 @@ impl TypeChecker {
             }
 
             // self.current_scope_insert_simple(name.clone(), value_type);
+        }
+    }
+
+    fn check_return_type(&mut self, ty: Option<Ty>) {
+        if ty.is_some_and(|value| value.is_ref()) {
+            self.collect_error(TypeErrorType::ReturnRef, None);
         }
     }
 
@@ -350,4 +358,6 @@ pub enum TypeErrorType {
     ReturnTypeMismatch,
     #[error("Return type should be void")]
     ReturnTypeMismatchSub,
+    #[error("References in return not yet supported")]
+    ReturnRef,
 }
