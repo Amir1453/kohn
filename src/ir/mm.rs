@@ -52,6 +52,7 @@ impl MM {
                 }
 
                 ast::Declaration::Proc(proc) => {
+                    // Disect the proc decl.
                     let crate::frontend::ast::ProcDecl {
                         proc_name,
                         proc_args,
@@ -59,37 +60,43 @@ impl MM {
                         block,
                         span,
                     } = *proc;
+
+                    // In Kirie, similar to MIR, LocalId 0 maps to the return value.
                     let ret_temp = self.fresh_local(return_type.unwrap_or(Ty::VOID), None);
+
+                    // TODO Make this a scoped lambda.
+                    // Push the new variable map for the function.
                     self.vars.push(HashMap::new());
 
+                    // Get the argument count
                     let arg_count = proc_args.as_ref().map_or(0, |args| args.len() as u32);
+                    // LocalIds 1 to arg_count map to the function arguments.
                     for (name, ty) in proc_args.into_iter().flatten() {
                         let local = self.fresh_local(ty, Some(name));
                         self.current_vars_insert(name, Place::Local(local));
                     }
 
+                    // Munch the function body.
                     self.munch_block(*block);
-                    let mut instructions = std::mem::take(&mut self.proc_instructions);
 
-                    let ret_label = self.fresh_label();
+                    // Emit return function.
+                    self.emit(Return(return_type.map(|_| ret_temp)));
 
-                    for inst in instructions.iter_mut() {
-                        if matches!(inst, Return(_)) {
-                            *inst = UnconditionalJump(ret_label);
-                        }
-                    }
-
-                    instructions.push(LabelDecl(ret_label));
-                    instructions.push(Return(return_type.map(|_| ret_temp)));
+                    // Get the instructions, and turn it into Basic Block form.
+                    let instructions = std::mem::take(&mut self.proc_instructions);
                     let instructions = BasicBlocks::from_instrs(instructions);
 
+                    // Get the function locals, create the function declaration.
                     let locals = std::mem::take(&mut self.locals);
                     let fn_decl = kirie::FnDecl::new(proc_name, arg_count, locals, instructions);
+
+                    // Push the function to Kirie.
                     self.kirie.push(kirie::Declaration {
                         kind: DeclKind::Fn(fn_decl),
                         span,
                     });
 
+                    // Pop the variable map
                     self.vars.pop();
                 }
             }
