@@ -99,6 +99,8 @@ pub enum Place {
     Deref(LocalId),
 }
 
+crate::index::index_type!(InstIdx);
+
 /// Represents a sequence of instructions.
 pub type InstBlock = ThinVec<Inst>;
 
@@ -128,18 +130,10 @@ pub enum Inst {
         source: LocalId,
     },
 
-    /// Represents a shared borrow.
-    /// var r = &x : &int;
+    /// Represents a mutable or shared borrow.
     Borrow {
-        /// Local that stores the borrow.
-        destination: LocalId,
-        /// The place to borrow from.
-        source: Place,
-    },
-
-    /// Represents a mutable borrow.
-    /// var r = &mut x : &mut int;
-    BorrowMut {
+        /// The kind of borrow, Mutable or Shared.
+        kind: BorrowKind,
         /// Local that stores the borrow.
         destination: LocalId,
         /// The place to borrow from.
@@ -364,7 +358,6 @@ impl Inst {
             Const { destination, .. }
             | Copi { destination, .. }
             | Borrow { destination, .. }
-            | BorrowMut { destination, .. }
             | Load { destination, .. }
             | Store {
                 destination: Place::Local(destination),
@@ -414,14 +407,13 @@ impl fmt::Display for Inst {
             } => write!(f, "{} = copy {}", destination, source),
 
             Inst::Borrow {
+                kind,
                 destination,
                 source,
-            } => write!(f, "{} = &{}", destination, source),
-
-            Inst::BorrowMut {
-                destination,
-                source,
-            } => write!(f, "{} = &mut {}", destination, source),
+            } => match kind {
+                BorrowKind::Shared => write!(f, "{} = &{}", destination, source),
+                BorrowKind::Mutable => write!(f, "{} = &mut {}", destination, source),
+            },
 
             Inst::Load {
                 destination,

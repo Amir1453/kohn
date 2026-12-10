@@ -132,10 +132,7 @@ impl Asm {
             Inst::Borrow {
                 destination,
                 source,
-            }
-            | Inst::BorrowMut {
-                destination,
-                source,
+                ..
             } => {
                 let dst = self.local_for(destination);
                 let src = self.place_for(source);

@@ -321,20 +321,24 @@ impl MM {
                 }
 
                 ExpressionKind::UnaryOperation { operator, value } => match operator {
-                    ast::UnOp::Ref | ast::UnOp::MutRef => {
+                    ast::UnOp::Ref => {
                         let source = self.munch_place(*value);
-                        self.emit(if operator == ast::UnOp::Ref {
-                            Borrow {
-                                destination,
-                                source,
-                            }
-                        } else {
-                            BorrowMut {
-                                destination,
-                                source,
-                            }
+                        self.emit(Borrow {
+                            kind: BorrowKind::Shared,
+                            destination,
+                            source,
                         });
                     }
+
+                    ast::UnOp::MutRef => {
+                        let source = self.munch_place(*value);
+                        self.emit(Borrow {
+                            kind: BorrowKind::Mutable,
+                            destination,
+                            source,
+                        });
+                    }
+
                     ast::UnOp::Deref => {
                         let pointer = self.munch_expression(*value);
                         self.emit(Load {

@@ -141,8 +141,7 @@ impl BasicBlocks {
         let mut schedule: InstBlock = InstBlock::with_capacity(10);
         let mut schedule_order: Vec<BlockIdx> = Vec::with_capacity(self.blocks.len());
 
-        let entry = BlockIdx::new(0);
-        let mut bfs = Bfs::new(&self, entry);
+        let mut bfs = Bfs::new(&self, BlockIdx::ENTRY);
 
         while let Some(bx) = bfs.next(&self) {
             schedule_order.push(bx);
@@ -268,6 +267,10 @@ pub struct Location {
 }
 
 crate::index::index_type!(BlockIdx);
+
+impl BlockIdx {
+    pub const ENTRY: BlockIdx = BlockIdx::new(0);
+}
 
 impl From<BlockIdx> for Label {
     fn from(value: BlockIdx) -> Self {

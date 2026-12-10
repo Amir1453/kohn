@@ -19,6 +19,7 @@ scoped-tls = "1.0.1"
 thin-vec = "0.2.20"
 typed-index-collections = "4.0.0-alpha.2"
 smallvec = "1.16.3"
+fixedbitset = "0.5.9"
 
 [lints.clippy]
 vec_box = "allow"
