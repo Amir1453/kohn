@@ -3,7 +3,6 @@
 use std::fmt;
 use std::ops::{Add, Deref, DerefMut};
 
-use thin_vec::ThinVec;
 use typed_index_collections::TiVec as IndexVec;
 
 use crate::Symbol;
@@ -102,7 +101,7 @@ pub enum Place {
 crate::index::index_type!(InstIdx);
 
 /// Represents a sequence of instructions.
-pub type InstBlock = ThinVec<Inst>;
+pub type InstBlock = IndexVec<InstIdx, Inst>;
 
 // #[derive(Copy, Clone, Hash, PartialEq, Default)]
 // pub struct Inst {

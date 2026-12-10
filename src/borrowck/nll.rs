@@ -73,7 +73,7 @@ impl<'f> NonLexicalChecker<'f> {
             let block = &cfg.blocks[block_idx];
 
             // For every instruction that is a borrow, create a loan and populate the table.
-            for (inst_idx, instruction) in block.instructions.iter().enumerate() {
+            for (inst_idx, instruction) in block.instructions.iter_enumerated() {
                 let kirie::Inst::Borrow {
                     kind,
                     destination: borrower,
@@ -86,8 +86,7 @@ impl<'f> NonLexicalChecker<'f> {
                 // Where the loan was issued in.
                 let issued_at = basic_block::Location {
                     block_idx,
-                    // Might implode, probably not.
-                    inst_idx: inst_idx as u32,
+                    inst_idx,
                 };
 
                 // Push the loan to the table.

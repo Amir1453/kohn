@@ -3,7 +3,7 @@ use petgraph::visit::Bfs;
 use smallvec::SmallVec;
 use typed_index_collections::TiVec as IndexVec;
 
-use crate::ir::kirie::{Inst, InstBlock, JumpOpcode, Label, LocalId};
+use crate::ir::kirie::{Inst, InstBlock, InstIdx, JumpOpcode, Label, LocalId};
 
 /// Represents a collection of BasicBlocks.
 #[derive(Clone)]
@@ -38,21 +38,20 @@ impl BasicBlocks {
     pub fn from_instrs(instructions: InstBlock) -> Self {
         use Inst::*;
 
-        // TODO Change usize -> InstrIdx
         let mut basic_blocks: BasicBlocks = BasicBlocks::empty();
 
-        // Set of current leaders, stored as InstrIdx of instructions.
-        let mut leaders: Vec<usize> = Vec::with_capacity(5);
+        // Set of current leaders, stored as instruction indices.
+        let mut leaders: Vec<InstIdx> = Vec::with_capacity(5);
         // Denotes whether the next instruction is a leader. First one is.
         let mut next_is_leader = true;
 
         // Maps each Label in instructions to a leader.
-        let mut label_to_leader: HashMap<Label, usize> = HashMap::new();
+        let mut label_to_leader: HashMap<Label, InstIdx> = HashMap::new();
         // Stores consecutive labels.
         let mut consecutive_labels: Vec<Label> = Vec::with_capacity(4);
 
-        let instr_len = instructions.len();
-        for (instr_idx, instr) in instructions.iter().enumerate() {
+        let instr_end = instructions.next_key();
+        for (instr_idx, instr) in instructions.iter_enumerated() {
             // The instructions after n-consecutive labels is a leader.
             if let LabelDecl(label) = instr {
                 next_is_leader = true;
@@ -75,7 +74,7 @@ impl BasicBlocks {
         }
 
         // Maps leaders to BlockIdx.
-        let mut leader_to_block: HashMap<usize, BlockIdx> = HashMap::new();
+        let mut leader_to_block: HashMap<InstIdx, BlockIdx> = HashMap::new();
         for leader in &leaders {
             let block_idx = basic_blocks.push_block();
             leader_to_block.insert(*leader, block_idx);
@@ -93,7 +92,7 @@ impl BasicBlocks {
         for (start, end) in leaders
             .windows(2)
             .map(|w| (w[0], w[1]))
-            .chain(leaders.last().copied().map(|x| (x, instr_len)))
+            .chain(leaders.last().copied().map(|x| (x, instr_end)))
         {
             if let Some(&current_block) = leader_to_block.get(&start) {
                 use BlockTerminator::*;
@@ -262,8 +261,7 @@ pub struct Location {
     /// Which block we are in.
     pub block_idx: BlockIdx,
     /// Which instruction in the block we are in.
-    // TODO swap to InstIdx.
-    pub inst_idx: u32,
+    pub inst_idx: InstIdx,
 }
 
 crate::index::index_type!(BlockIdx);
