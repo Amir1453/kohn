@@ -1,0 +1,11 @@
+// Reassigning the last reference ends its previous loan.
+def main() {
+  var x = 1 : int;
+  var y = 2 : int;
+  var r = &x : &int;
+  print(*r);
+  r = &y;
+  x = 3;
+  print(*r);
+  print(x);
+}

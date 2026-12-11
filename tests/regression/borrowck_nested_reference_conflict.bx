@@ -1,0 +1,8 @@
+// Borrow checking must reject: rr keeps the borrow of x alive through r.
+def main() {
+  var x = 1 : int;
+  var r = &x : &int;
+  var rr = &r : &&int;
+  x = 2;
+  print(**rr);
+}

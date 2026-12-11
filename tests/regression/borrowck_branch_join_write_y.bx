@@ -1,0 +1,19 @@
+// Borrow checking must reject: r can still refer to y after the join.
+def choose(flag : bool) {
+  var x = 1 : int;
+  var y = 2 : int;
+  var r = &x : &int;
+  if (flag) {
+    r = &x;
+  } else {
+    r = &y;
+  }
+  y = 3;
+  print(*r);
+  return;
+}
+
+def main() {
+  choose(true);
+  choose(false);
+}

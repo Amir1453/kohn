@@ -1,0 +1,11 @@
+// Borrow checking must reject: r is used again on the next iteration.
+def main() {
+  var x = 1 : int;
+  var r = &x : &int;
+  var i = 0 : int;
+  while (i < 2) {
+    print(*r);
+    x = x + 1;
+    i = i + 1;
+  }
+}

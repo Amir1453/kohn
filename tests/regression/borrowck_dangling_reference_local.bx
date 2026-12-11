@@ -1,0 +1,11 @@
+// Borrow checking must reject: escaped outlives the reference local it borrows.
+def main() {
+  var x = 1 : int;
+  var initial = &x : &int;
+  var escaped = &initial : &&int;
+  {
+    var inner = &x : &int;
+    escaped = &inner;
+  }
+  print(**escaped);
+}

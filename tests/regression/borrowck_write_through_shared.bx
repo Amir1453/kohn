@@ -1,0 +1,7 @@
+// Type checking must reject writes through a shared reference.
+def main() {
+  var x = 1 : int;
+  var r = &x : &int;
+  *r = 2;
+  print(*r);
+}

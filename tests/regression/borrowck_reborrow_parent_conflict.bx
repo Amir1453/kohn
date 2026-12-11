@@ -1,0 +1,8 @@
+// Borrow checking must reject: the mutable child is live during the parent write.
+def main() {
+  var x = 1 : int;
+  var parent = &mut x : &mut int;
+  var child = &mut *parent : &mut int;
+  *parent = 2;
+  print(*child);
+}

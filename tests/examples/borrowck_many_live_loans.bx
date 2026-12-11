@@ -1,0 +1,146 @@
+// All 65 loans are simultaneously live before the final expression.
+def main() {
+  var x0 = 1 : int;
+  var x1 = 2 : int;
+  var x2 = 3 : int;
+  var x3 = 4 : int;
+  var x4 = 5 : int;
+  var x5 = 6 : int;
+  var x6 = 7 : int;
+  var x7 = 8 : int;
+  var x8 = 9 : int;
+  var x9 = 10 : int;
+  var x10 = 11 : int;
+  var x11 = 12 : int;
+  var x12 = 13 : int;
+  var x13 = 14 : int;
+  var x14 = 15 : int;
+  var x15 = 16 : int;
+  var x16 = 17 : int;
+  var x17 = 18 : int;
+  var x18 = 19 : int;
+  var x19 = 20 : int;
+  var x20 = 21 : int;
+  var x21 = 22 : int;
+  var x22 = 23 : int;
+  var x23 = 24 : int;
+  var x24 = 25 : int;
+  var x25 = 26 : int;
+  var x26 = 27 : int;
+  var x27 = 28 : int;
+  var x28 = 29 : int;
+  var x29 = 30 : int;
+  var x30 = 31 : int;
+  var x31 = 32 : int;
+  var x32 = 33 : int;
+  var x33 = 34 : int;
+  var x34 = 35 : int;
+  var x35 = 36 : int;
+  var x36 = 37 : int;
+  var x37 = 38 : int;
+  var x38 = 39 : int;
+  var x39 = 40 : int;
+  var x40 = 41 : int;
+  var x41 = 42 : int;
+  var x42 = 43 : int;
+  var x43 = 44 : int;
+  var x44 = 45 : int;
+  var x45 = 46 : int;
+  var x46 = 47 : int;
+  var x47 = 48 : int;
+  var x48 = 49 : int;
+  var x49 = 50 : int;
+  var x50 = 51 : int;
+  var x51 = 52 : int;
+  var x52 = 53 : int;
+  var x53 = 54 : int;
+  var x54 = 55 : int;
+  var x55 = 56 : int;
+  var x56 = 57 : int;
+  var x57 = 58 : int;
+  var x58 = 59 : int;
+  var x59 = 60 : int;
+  var x60 = 61 : int;
+  var x61 = 62 : int;
+  var x62 = 63 : int;
+  var x63 = 64 : int;
+  var x64 = 65 : int;
+
+  var r0 = &x0 : &int;
+  var r1 = &x1 : &int;
+  var r2 = &x2 : &int;
+  var r3 = &x3 : &int;
+  var r4 = &x4 : &int;
+  var r5 = &x5 : &int;
+  var r6 = &x6 : &int;
+  var r7 = &x7 : &int;
+  var r8 = &x8 : &int;
+  var r9 = &x9 : &int;
+  var r10 = &x10 : &int;
+  var r11 = &x11 : &int;
+  var r12 = &x12 : &int;
+  var r13 = &x13 : &int;
+  var r14 = &x14 : &int;
+  var r15 = &x15 : &int;
+  var r16 = &x16 : &int;
+  var r17 = &x17 : &int;
+  var r18 = &x18 : &int;
+  var r19 = &x19 : &int;
+  var r20 = &x20 : &int;
+  var r21 = &x21 : &int;
+  var r22 = &x22 : &int;
+  var r23 = &x23 : &int;
+  var r24 = &x24 : &int;
+  var r25 = &x25 : &int;
+  var r26 = &x26 : &int;
+  var r27 = &x27 : &int;
+  var r28 = &x28 : &int;
+  var r29 = &x29 : &int;
+  var r30 = &x30 : &int;
+  var r31 = &x31 : &int;
+  var r32 = &x32 : &int;
+  var r33 = &x33 : &int;
+  var r34 = &x34 : &int;
+  var r35 = &x35 : &int;
+  var r36 = &x36 : &int;
+  var r37 = &x37 : &int;
+  var r38 = &x38 : &int;
+  var r39 = &x39 : &int;
+  var r40 = &x40 : &int;
+  var r41 = &x41 : &int;
+  var r42 = &x42 : &int;
+  var r43 = &x43 : &int;
+  var r44 = &x44 : &int;
+  var r45 = &x45 : &int;
+  var r46 = &x46 : &int;
+  var r47 = &x47 : &int;
+  var r48 = &x48 : &int;
+  var r49 = &x49 : &int;
+  var r50 = &x50 : &int;
+  var r51 = &x51 : &int;
+  var r52 = &x52 : &int;
+  var r53 = &x53 : &int;
+  var r54 = &x54 : &int;
+  var r55 = &x55 : &int;
+  var r56 = &x56 : &int;
+  var r57 = &x57 : &int;
+  var r58 = &x58 : &int;
+  var r59 = &x59 : &int;
+  var r60 = &x60 : &int;
+  var r61 = &x61 : &int;
+  var r62 = &x62 : &int;
+  var r63 = &x63 : &int;
+  var r64 = &x64 : &int;
+
+  print(
+    *r0 + *r1 + *r2 + *r3 + *r4 + *r5 + *r6 + *r7 +
+    *r8 + *r9 + *r10 + *r11 + *r12 + *r13 + *r14 + *r15 +
+    *r16 + *r17 + *r18 + *r19 + *r20 + *r21 + *r22 + *r23 +
+    *r24 + *r25 + *r26 + *r27 + *r28 + *r29 + *r30 + *r31 +
+    *r32 + *r33 + *r34 + *r35 + *r36 + *r37 + *r38 + *r39 +
+    *r40 + *r41 + *r42 + *r43 + *r44 + *r45 + *r46 + *r47 +
+    *r48 + *r49 + *r50 + *r51 + *r52 + *r53 + *r54 + *r55 +
+    *r56 + *r57 + *r58 + *r59 + *r60 + *r61 + *r62 + *r63 +
+    *r64
+  );
+}

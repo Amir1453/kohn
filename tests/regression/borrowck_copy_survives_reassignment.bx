@@ -1,0 +1,11 @@
+// Borrow checking must reject: a copy keeps the original loan alive.
+def main() {
+  var x = 1 : int;
+  var y = 2 : int;
+  var r = &x : &int;
+  var copied = r : &int;
+  r = &y;
+  x = 3;
+  print(*copied);
+  print(*r);
+}

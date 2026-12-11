@@ -1,0 +1,8 @@
+// Type checking must reject granting mutable access through a shared reference.
+def main() {
+  var x = 1 : int;
+  var r = &x : &int;
+  var mutable = &mut *r : &mut int;
+  *mutable = 2;
+  print(*mutable);
+}

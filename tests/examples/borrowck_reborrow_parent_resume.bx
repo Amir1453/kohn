@@ -1,0 +1,11 @@
+// A parent reference is usable after its mutable reborrow's last use.
+def main() {
+  var x = 1 : int;
+  var parent = &mut x : &mut int;
+  var child = &mut *parent : &mut int;
+  *child = 2;
+  print(*child);
+  *parent = 3;
+  print(*parent);
+  print(x);
+}
