@@ -1,2 +1,2 @@
-mod liveness;
-mod use_def;
+pub mod liveness;
+pub mod use_def;

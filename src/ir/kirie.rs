@@ -120,6 +120,13 @@ pub enum Inst {
         constant: i64,
     },
 
+    // Actually, in the context of Kirie, there is no 'move' semantics,
+    // so it does not make much sense to seperate Copy, Load and Store,
+    // since they all actually copy when Place is directly a Local.
+    //
+    // A cleaner unification would be Copy(Place, Place).
+    // This would not change much, and is probably not good since for now
+    // Kirie is basically a TAC IR.
     /// Copies from one local to another.
     /// TODO: Should be deprecated in favor of Store.
     Copi {
@@ -128,6 +135,12 @@ pub enum Inst {
         /// Local that gets copied from.
         source: LocalId,
     },
+
+    /// Loads from a place in memory to a local.
+    Load { destination: LocalId, source: Place },
+
+    /// Stores from a local to a place in memory.
+    Store { destination: Place, source: LocalId },
 
     /// Represents a mutable or shared borrow.
     Borrow {
@@ -138,12 +151,6 @@ pub enum Inst {
         /// The place to borrow from.
         source: Place,
     },
-
-    /// Loads from a place in memory to a local.
-    Load { destination: LocalId, source: Place },
-
-    /// Stores from a local to a place in memory.
-    Store { destination: Place, source: LocalId },
 
     /// Denotes that the local's storage is live.
     /// It does not mean however that it is initialized.
