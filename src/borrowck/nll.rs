@@ -3,7 +3,7 @@ use petgraph::visit::Bfs;
 use typed_index_collections::TiVec as IndexVec;
 
 use crate::borrowck::EnforceBorrow;
-use crate::ir::Liveness;
+use crate::dataflow::CfgLiveness;
 use crate::ir::basic_block;
 use crate::ir::basic_block::BlockIdx;
 use crate::ir::kirie;
@@ -24,46 +24,22 @@ struct Loan {
     issued_at: basic_block::Location,
 }
 
-pub struct NonLexicalChecker<'f> {
+struct LoanTable {
     /// The indexed vector that stores the Loans.
     loans: IndexVec<LoanId, Loan>,
     /// Maps each Location to a Loan.
     loan_at: HashMap<basic_block::Location, LoanId>,
-    /// Reference provenance before each block's first instruction.
-    origins: IndexVec<BlockIdx, BitSet<kirie::LocalId>>,
-    /// The Liveness information.
-    liveness: Liveness,
-    /// Reference to the function we will be borrow checking.
-    fn_decl: &'f kirie::FnDecl,
 }
 
-impl<'f> NonLexicalChecker<'f> {
-    fn new(function: &'f kirie::FnDecl) -> Self {
-        let (loans, loan_at) = Self::create_loan_table(function);
-
-        let checker = Self {
-            loans,
-            loan_at,
-            origins: IndexVec::new(),
-            liveness: Liveness::new(function),
-            fn_decl: function,
-        };
-
-        checker
-    }
-
-    fn create_loan_table(
-        function: &crate::ir::kirie::FnDecl,
-    ) -> (
-        IndexVec<LoanId, Loan>,
-        HashMap<basic_block::Location, LoanId>,
-    ) {
+impl LoanTable {
+    /// Constructs a new LoanTable from a function declaration.
+    fn new(function: &kirie::FnDecl) -> Self {
         let mut loans = IndexVec::new();
         let mut loan_at = HashMap::new();
 
         let cfg = &function.instructions;
         if cfg.blocks.is_empty() {
-            return (loans, loan_at);
+            return Self { loans, loan_at };
         }
 
         // We will use Bfs to traverse it.
@@ -101,10 +77,20 @@ impl<'f> NonLexicalChecker<'f> {
             }
         }
 
-        (loans, loan_at)
+        Self { loans, loan_at }
     }
+}
 
-    fn check(&mut self) {}
+/// Hopefully does NonLexicalLifetimes checking.
+pub struct NonLexicalChecker<'f> {
+    /// Loans are stored here, as well as a map from Location to a Loan.
+    loan_table: LoanTable,
+    /// Reference provenance before each block's first instruction.
+    origins: IndexVec<BlockIdx, BitSet<kirie::LocalId>>,
+    /// The Liveness information.
+    liveness: CfgLiveness,
+    /// Reference to the function we will be borrow checking.
+    fn_decl: &'f kirie::FnDecl,
 }
 
 impl EnforceBorrow for NonLexicalChecker<'_> {
@@ -112,4 +98,19 @@ impl EnforceBorrow for NonLexicalChecker<'_> {
         let mut nlc = NonLexicalChecker::new(function);
         nlc.check();
     }
+}
+
+impl<'f> NonLexicalChecker<'f> {
+    fn new(function: &'f kirie::FnDecl) -> Self {
+        let checker = Self {
+            loan_table: LoanTable::new(function),
+            origins: IndexVec::new(),
+            liveness: CfgLiveness::new(function),
+            fn_decl: function,
+        };
+
+        checker
+    }
+
+    fn check(&mut self) {}
 }
