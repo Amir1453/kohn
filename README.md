@@ -26,7 +26,7 @@ You can also build and run via nix:
 
 ```sh
 nix build
-nix run . -- tests/golden/examples/print42.bx -o print42.s
+nix run . -- tests/examples/print42.bx -o print42.s
 ```
 
 `nix flake check` runs the full test suite.

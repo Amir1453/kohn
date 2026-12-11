@@ -16,7 +16,7 @@ static TMP_DIR: LazyLock<PathBuf> =
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=src/frontend/bxgrammar.lalrpop");
-    println!("cargo:rerun-if-changed=tests/golden/examples");
+    println!("cargo:rerun-if-changed=tests/examples");
     println!("cargo:rerun-if-changed=tests/regression");
     println!("cargo:rerun-if-changed=bxruntime.c");
 
@@ -36,10 +36,7 @@ fn generate_tests() -> Result<(), std::io::Error> {
 fn generate_integration_tests() -> Result<(), std::io::Error> {
     let dest_path = Path::new(&*OUT_DIR).join("gen_tests.rs");
 
-    let test_dir = CARGO_MANIFEST_DIR
-        .join("tests")
-        .join("golden")
-        .join("examples");
+    let test_dir = CARGO_MANIFEST_DIR.join("tests").join("examples");
 
     let print_c = CARGO_MANIFEST_DIR.join("bxruntime.c");
 
