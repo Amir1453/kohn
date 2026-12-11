@@ -108,6 +108,12 @@ impl Ty {
         matches!(self, Self::VOID)
     }
 
+    /// Everything except &T and *T are mutable.
+    #[inline]
+    pub fn is_mut(self) -> bool {
+        !matches!(self.kind(), TyKind::Ref(_) | TyKind::Ptr(_))
+    }
+
     #[inline]
     pub fn deref(self) -> Option<Ty> {
         match self.kind() {
@@ -117,6 +123,12 @@ impl Ty {
             | TyKind::MutPtr(inner) => Some(inner),
             _ => None,
         }
+    }
+
+    /// Whether the type allows a dereference followed by mutation
+    #[inline]
+    pub fn is_mut_deref(self) -> bool {
+        matches!(self.kind(), TyKind::MutRef(_) | TyKind::MutPtr(_))
     }
 
     #[inline]
@@ -212,12 +224,18 @@ impl TypeInterner {
     }
 }
 
+/// TODO Get rid of this shit, put it in Ty.
+/// We have a proper way of representing advanced types now.
+/// This is machinery of the past.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct ProcType {
     pub args_type: Option<ThinVec<(Symbol, Ty)>>,
     pub return_type: Option<Ty>,
 }
 
+/// TODO Get rid of this shit, put it in Ty.
+/// We have a proper way of representing advanced types now.
+/// This is machinery of the past.
 #[derive(Clone)]
 pub enum SemanticType {
     SimpleType(Ty),

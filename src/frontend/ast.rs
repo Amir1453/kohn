@@ -124,8 +124,22 @@ pub enum ExpressionKind {
 }
 
 impl Expression {
+    /// Gets the [`Ty`] of the Expression.
     pub fn get_type(&self) -> Ty {
         self.ty.unwrap_or(Ty::PROMISED)
+    }
+
+    /// Whether we are in *T, where T is shared.
+    /// For example, &mut *T is not allowed, since T is behind a shared reference.
+    /// Similarly, *r = x is not allowed, where r is shared as well.
+    pub fn is_shared_deref(&self) -> bool {
+        matches!(
+            &self.kind,
+            ExpressionKind::UnaryOperation {
+                operator: UnOp::Deref,
+                value,
+            } if !value.get_type().is_mut()
+        )
     }
 }
 

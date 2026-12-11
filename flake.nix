@@ -68,6 +68,7 @@
           clippy
           rust-analyzer
           gcc
+          gdb
           gnumake
         ];
       };

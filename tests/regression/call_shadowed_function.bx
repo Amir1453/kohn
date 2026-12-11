@@ -1,0 +1,9 @@
+// Calling a local variable must not resolve to the function it shadows.
+def a() {
+  return;
+}
+
+def main() {
+  var a = 1 : int;
+  a();
+}

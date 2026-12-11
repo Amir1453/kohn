@@ -1,0 +1,5 @@
+// Calling a local variable must not resolve to a function.
+def main() {
+  var b = 15 : int;
+  b();
+}

@@ -9,7 +9,7 @@ use crate::types::{ProcType, SemanticType, Ty, TyKind};
 
 pub struct TypeChecker {
     scopes: Stack<HashMap<Symbol, SemanticType>>,
-    current_proc_name: Option<Symbol>,
+    current_return_type: Option<Ty>,
     errors: ErrorAggregate<TypeErrorType>,
 }
 
@@ -17,7 +17,7 @@ impl TypeChecker {
     fn new() -> Self {
         Self {
             scopes: Stack::new(),
-            current_proc_name: None,
+            current_return_type: None,
             errors: ErrorAggregate::new(),
         }
     }
@@ -36,7 +36,7 @@ impl TypeChecker {
         for decl in &mut program.0 {
             match decl {
                 Declaration::Proc(proc) => {
-                    self.current_proc_name = Some(proc.proc_name);
+                    self.current_return_type = proc.return_type;
                     self.scopes.push(HashMap::new());
 
                     for (name, ty) in proc.proc_args.iter_mut().flatten() {
@@ -48,7 +48,7 @@ impl TypeChecker {
                     self.check_block(&mut proc.block);
 
                     self.scopes.pop();
-                    self.current_proc_name = None;
+                    self.current_return_type = None;
                 }
 
                 Declaration::Variable(var) => self.check_global_variable(var),
@@ -93,42 +93,47 @@ impl TypeChecker {
             StatementKind::Assignment { target, value } => {
                 self.check_expression(target);
                 self.check_expression(value);
+
+                let target_type = target.get_type();
                 let value_type = value.get_type();
-                if target.get_type() != value_type {
+
+                if target_type != value_type {
                     self.collect_error(TypeErrorType::TypeMismatchAssign, None);
+                }
+
+                if target.is_shared_deref() {
+                    self.collect_error(
+                        TypeErrorType::AssignmentViaSharedReference,
+                        Some(target.span),
+                    );
                 }
             }
 
             StatementKind::Eval(expr) => self.check_expression(expr),
 
-            StatementKind::Return(expr) => {
-                match self
-                    .find_proc_type(&self.current_proc_name.unwrap())
-                    .return_type
-                {
-                    Some(expected) => {
-                        if let Some(exp) = expr {
-                            self.check_expression(exp);
-                            let ty = exp.get_type();
-                            if ty != expected {
-                                self.collect_error(TypeErrorType::ReturnTypeMismatch, None);
-                            }
-                        } else {
-                            self.collect_error(TypeErrorType::ReturnValueMissing, None);
+            StatementKind::Return(expr) => match self.current_return_type {
+                Some(expected) => {
+                    if let Some(exp) = expr {
+                        self.check_expression(exp);
+                        let ty = exp.get_type();
+                        if ty != expected {
+                            self.collect_error(TypeErrorType::ReturnTypeMismatch, None);
                         }
+                    } else {
+                        self.collect_error(TypeErrorType::ReturnValueMissing, None);
                     }
+                }
 
-                    None => {
-                        if let Some(exp) = expr {
-                            self.check_expression(exp);
-                            let ty = exp.get_type();
-                            if !ty.is_void() {
-                                self.collect_error(TypeErrorType::ReturnTypeMismatchSub, None);
-                            }
+                None => {
+                    if let Some(exp) = expr {
+                        self.check_expression(exp);
+                        let ty = exp.get_type();
+                        if !ty.is_void() {
+                            self.collect_error(TypeErrorType::ReturnTypeMismatchSub, None);
                         }
                     }
                 }
-            }
+            },
 
             StatementKind::If {
                 condition,
@@ -182,6 +187,17 @@ impl TypeChecker {
 
             ExpressionKind::UnaryOperation { operator, value } => {
                 self.check_expression(value);
+
+                if matches!(operator, UnOp::MutRef) && value.is_shared_deref() {
+                    self.collect_error(
+                        TypeErrorType::MutableReborrowSharedReference,
+                        Some(value.span),
+                    );
+
+                    *ty = Some(Ty::ERROR);
+                    return;
+                }
+
                 let value_type = value.get_type();
                 match self.check_unary_operation(*operator, value_type) {
                     Ok(typ) => *ty = Some(typ),
@@ -219,7 +235,11 @@ impl TypeChecker {
                         self.collect_error(TypeErrorType::TypeMismatchProcArgument, None);
                     }
                 } else {
-                    let proc_type = self.find_proc_type(proc_name);
+                    let Some(proc_type) = self.find_proc_type(proc_name) else {
+                        self.collect_error(TypeErrorType::ProcCallOnNonFn, Some(expr.span));
+                        return;
+                    };
+
                     *ty = Some(proc_type.return_type.unwrap_or(Ty::VOID));
 
                     if let (Some(args), Some(arg_supposed_types)) =
@@ -229,8 +249,17 @@ impl TypeChecker {
                             args.iter_mut().zip(arg_supposed_types.iter())
                         {
                             self.check_expression(arg);
+
                             let arg_type = arg.get_type();
-                            if arg_type != *expected_ty {
+
+                            let compatible = arg_type == *expected_ty
+                                || matches!(
+                                    (expected_ty.kind(), arg_type.kind()),
+                                    (TyKind::Ref(expected), TyKind::MutRef(actual))
+                                        if expected == actual
+                                );
+
+                            if !compatible {
                                 self.collect_error(TypeErrorType::TypeMismatchProcArgument, None);
                             }
                         }
@@ -296,15 +325,16 @@ impl TypeChecker {
         Ty::ERROR
     }
 
-    pub fn find_proc_type(&self, name: &Symbol) -> ProcType {
+    pub fn find_proc_type(&self, name: &Symbol) -> Option<ProcType> {
         for s in self.scopes.iter().rev() {
-            if let Some(t) = s.get(name)
-                && let SemanticType::ProcType(pt) = t
-            {
-                return pt.clone();
+            if let Some(t) = s.get(name) {
+                return match t {
+                    SemanticType::ProcType(pt) => Some(pt.clone()),
+                    SemanticType::SimpleType(_) => None,
+                };
             }
         }
-        ProcType::default()
+        None
     }
 
     // Error helper
@@ -351,6 +381,14 @@ pub enum TypeErrorType {
     BinOpMismatch,
     #[error("Mismatch on unary operation type")]
     UnOpMismatch,
+
+    #[error("Cannot assign through a shared reference or read-only pointer")]
+    AssignmentViaSharedReference,
+    #[error("Cannot mutably reborrow a shared reference")]
+    MutableReborrowSharedReference,
+
+    #[error("Cannot call a non-function type")]
+    ProcCallOnNonFn,
 
     #[error("Return value is missing")]
     ReturnValueMissing,
