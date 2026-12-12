@@ -158,14 +158,9 @@ impl MM {
 
             StatementKind::Return(expression) => match expression {
                 Some(exp) => {
-                    let temp = self.munch_expression(*exp);
-                    let ret_temp = LocalId::RET;
-                    self.emit(Copi {
-                        destination: ret_temp,
-                        source: temp,
-                    });
+                    self.munch_expression_into(*exp, LocalId::RET);
                     self.storage_dead(0);
-                    self.emit(Return(Some(ret_temp)));
+                    self.emit(Return(Some(LocalId::RET)));
                 }
                 None => {
                     self.storage_dead(0);
