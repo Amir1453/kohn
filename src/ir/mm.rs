@@ -135,7 +135,7 @@ impl MM {
             }
 
             StatementKind::Assignment { target, value } => {
-                let destination = self.munch_place(*target);
+                let destination = self.munch_place(*target, PlaceUse::Assignment);
                 match destination {
                     Place::Local(local) => self.munch_expression_into(*value, local),
                     Place::Deref(_) => {
@@ -245,7 +245,7 @@ impl MM {
     }
 
     /// Return the storage denoted by an expression, without loading its value.
-    fn munch_place(&mut self, expr: Expression) -> Place {
+    fn munch_place(&mut self, expr: Expression, usage: PlaceUse) -> Place {
         let ty = expr.get_type();
         if let ExpressionKind::Variable(name) = &expr.kind
             && let Some(place) = self.current_var_get(name)
@@ -256,7 +256,11 @@ impl MM {
             ExpressionKind::UnaryOperation {
                 operator: ast::UnOp::Deref,
                 value,
-            } => Place::Deref(self.munch_expression(*value)),
+            } => match usage {
+                PlaceUse::Borrow => self.munch_deref_place(*value),
+                // Capture the pointer before the RHS can change it.
+                PlaceUse::Assignment => Place::Deref(self.munch_expression(*value)),
+            },
             kind => {
                 // A borrowed rvalue needs its own addressable storage.
                 let local = self.fresh_local(ty, None);
@@ -265,6 +269,17 @@ impl MM {
                 Place::Local(local)
             }
         }
+    }
+
+    /// An immediate dereference can use the pointer's own local directly.
+    fn munch_deref_place(&mut self, pointer: Expression) -> Place {
+        if let ExpressionKind::Variable(name) = &pointer.kind
+            && let Some(Place::Local(local)) = self.current_var_get(name)
+        {
+            return Place::Deref(local);
+        }
+
+        Place::Deref(self.munch_expression(pointer))
     }
 
     fn munch_expression(&mut self, expr: Expression) -> LocalId {
@@ -322,7 +337,7 @@ impl MM {
 
                 ExpressionKind::UnaryOperation { operator, value } => match operator {
                     ast::UnOp::Ref => {
-                        let source = self.munch_place(*value);
+                        let source = self.munch_place(*value, PlaceUse::Borrow);
                         self.emit(Borrow {
                             kind: BorrowKind::Shared,
                             destination,
@@ -331,7 +346,7 @@ impl MM {
                     }
 
                     ast::UnOp::MutRef => {
-                        let source = self.munch_place(*value);
+                        let source = self.munch_place(*value, PlaceUse::Borrow);
                         self.emit(Borrow {
                             kind: BorrowKind::Mutable,
                             destination,
@@ -340,10 +355,10 @@ impl MM {
                     }
 
                     ast::UnOp::Deref => {
-                        let pointer = self.munch_expression(*value);
+                        let source = self.munch_deref_place(*value);
                         self.emit(Load {
                             destination,
-                            source: Place::Deref(pointer),
+                            source,
                         });
                     }
                     _ => {
@@ -490,11 +505,11 @@ impl MM {
                 if let LNot = &operator {
                     self.munch_boolean_expression(*value, flabel, tlabel);
                 } else if let Deref = &operator {
-                    let pointer = self.munch_expression(*value);
+                    let source = self.munch_deref_place(*value);
                     let temp = self.fresh_local(Ty::BOOL, None);
                     self.emit(Load {
                         destination: temp,
-                        source: Place::Deref(pointer),
+                        source,
                     });
                     self.emit(ConditionalJump {
                         opcode: JZ,
@@ -609,4 +624,9 @@ impl MM {
         }
         None
     }
+}
+
+enum PlaceUse {
+    Borrow,
+    Assignment,
 }
