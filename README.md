@@ -45,3 +45,4 @@ nix run . -- tests/examples/print42.bx -o print42.s
 - thin_vec: Word length Vector
 - typed-index-collections: Provides IndexVec<I: Idx, T>
 - smallvec: Inline storage Vector
+- fixedbitset: Bit sets
