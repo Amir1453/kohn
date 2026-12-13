@@ -3,13 +3,13 @@ use std::iter::zip;
 
 use crate::Symbol;
 use crate::frontend::ast::*;
-use crate::span::Span;
+use crate::span::{Span, Spanned};
 use crate::structs::{ErrorAggregate, Stack};
 use crate::types::{ProcType, SemanticType, Ty, TyKind};
 
 pub struct TypeChecker {
     scopes: Stack<HashMap<Symbol, SemanticType>>,
-    current_return_type: Option<Ty>,
+    current_return_type: Option<Spanned<Ty>>,
     errors: ErrorAggregate<TypeErrorType>,
 }
 
@@ -40,7 +40,7 @@ impl TypeChecker {
                     self.scopes.push(HashMap::new());
 
                     for (ident, ty) in proc.proc_args.iter().flatten() {
-                        self.current_scope_insert_simple(ident.name, *ty);
+                        self.current_scope_insert_simple(ident.name, ty.spanned);
                     }
 
                     self.check_return_type(proc.return_type);
@@ -60,17 +60,19 @@ impl TypeChecker {
         let var_type = var.ty;
         for (_, expr) in zip(&var.names, &mut var.values) {
             let value_type = expr.get_type();
-            if value_type != var_type {
-                self.collect_error(TypeErrorType::TypeMismatchGlobalDecl, None);
+            if value_type != var_type.spanned {
+                self.collect_error(TypeErrorType::TypeMismatchGlobalDecl, Some(var_type.span));
             }
 
             // self.current_scope_insert_simple(name.clone(), value_type);
         }
     }
 
-    fn check_return_type(&mut self, ty: Option<Ty>) {
-        if ty.is_some_and(|value| value.is_ref()) {
-            self.collect_error(TypeErrorType::ReturnRef, None);
+    fn check_return_type(&mut self, ty: Option<Spanned<Ty>>) {
+        if let Some(ty) = ty
+            && ty.spanned.is_ref()
+        {
+            self.collect_error(TypeErrorType::ReturnRef, Some(ty.span));
         }
     }
 
@@ -116,11 +118,14 @@ impl TypeChecker {
                     if let Some(exp) = expr {
                         self.check_expression(exp);
                         let ty = exp.get_type();
-                        if ty != expected {
-                            self.collect_error(TypeErrorType::ReturnTypeMismatch, None);
+                        if ty != expected.spanned {
+                            self.collect_error(
+                                TypeErrorType::ReturnTypeMismatch,
+                                Some(expected.span),
+                            );
                         }
                     } else {
-                        self.collect_error(TypeErrorType::ReturnValueMissing, None);
+                        self.collect_error(TypeErrorType::ReturnValueMissing, Some(expected.span));
                     }
                 }
 
@@ -170,8 +175,8 @@ impl TypeChecker {
         for (ident, expr) in zip(&var.names, &mut var.values) {
             self.check_expression(expr);
             let value_type = expr.get_type();
-            if value_type != var_type {
-                self.collect_error(TypeErrorType::TypeMismatchDecl, None);
+            if value_type != var_type.spanned {
+                self.collect_error(TypeErrorType::TypeMismatchDecl, Some(var_type.span));
             }
 
             self.current_scope_insert_simple(ident.name, value_type);

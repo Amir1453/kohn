@@ -1,5 +1,5 @@
 use crate::Symbol;
-use crate::span::Span;
+use crate::span::{Span, Spanned};
 use crate::types::{Promise, Ty};
 
 use thin_vec::ThinVec;
@@ -20,7 +20,7 @@ pub enum Declaration {
 pub struct Variable {
     pub names: ThinVec<Ident>,
     pub values: ThinVec<Box<Expression>>,
-    pub ty: Ty,
+    pub ty: Spanned<Ty>,
     pub span: Span,
 }
 
@@ -39,13 +39,13 @@ pub struct Structure {
 pub struct FieldDef {
     pub name: Ident,
     pub span: Span,
-    pub ty: Ty,
+    pub ty: Spanned<Ty>,
 }
 
 pub struct ProcDecl {
     pub proc_name: Ident,
-    pub proc_args: Option<ThinVec<(Ident, Ty)>>,
-    pub return_type: Option<Ty>,
+    pub proc_args: Option<ThinVec<(Ident, Spanned<Ty>)>>,
+    pub return_type: Option<Spanned<Ty>>,
     pub block: Box<Block>,
     pub span: Span,
 }
@@ -96,7 +96,6 @@ pub enum StatementKind {
 }
 
 pub struct Expression {
-    // pub id: (),
     pub kind: ExpressionKind,
     pub span: Span,
     pub ty: Promise<Ty>,

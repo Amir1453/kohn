@@ -40,6 +40,7 @@ impl Span {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct Spanned<T> {
     pub spanned: T,
     pub span: Span,

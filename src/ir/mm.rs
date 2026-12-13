@@ -63,6 +63,7 @@ impl MM {
                     } = *proc;
 
                     // In Kirie, similar to MIR, LocalId 0 maps to the return value.
+                    let return_type = return_type.map(|ty| ty.spanned);
                     let ret_temp = self.fresh_local(return_type.unwrap_or(Ty::VOID), None);
 
                     // TODO Make this a scoped lambda.
@@ -72,9 +73,9 @@ impl MM {
                     // Get the argument count
                     let arg_count = proc_args.as_ref().map_or(0, |args| args.len() as u32);
                     // LocalIds 1 to arg_count map to the function arguments.
-                    for (Ident { name, .. }, ty) in proc_args.into_iter().flatten() {
-                        let local = self.fresh_local(ty, Some(name));
-                        self.current_vars_insert(name, Place::Local(local));
+                    for (ident, ty) in proc_args.into_iter().flatten() {
+                        let local = self.fresh_local(ty.spanned, Some(ident));
+                        self.current_vars_insert(ident.name, Place::Local(local));
                     }
 
                     // Munch the function body.
@@ -232,12 +233,12 @@ impl MM {
     }
 
     fn munch_variable(&mut self, var: Variable) {
-        for (Ident { name, .. }, value_expr) in var.names.into_iter().zip(var.values) {
-            let local = self.fresh_local(var.ty, Some(name));
+        for (ident, value_expr) in var.names.into_iter().zip(var.values) {
+            let local = self.fresh_local(var.ty.spanned, Some(ident));
             self.storage_live(local);
             let place = Place::Local(local);
             self.munch_expression_into(*value_expr, local);
-            self.current_vars_insert(name, place);
+            self.current_vars_insert(ident.name, place);
         }
     }
 
@@ -557,8 +558,8 @@ impl MM {
         }
     }
 
-    fn fresh_local(&mut self, ty: Ty, name: Option<Symbol>) -> LocalId {
-        self.locals.push_and_get_key(LocalDecl { ty, name })
+    fn fresh_local(&mut self, ty: Ty, ident: Option<Ident>) -> LocalId {
+        self.locals.push_and_get_key(LocalDecl { ty, ident })
     }
 
     fn storage_live(&mut self, local: LocalId) {

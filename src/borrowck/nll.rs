@@ -230,8 +230,8 @@ impl<'f> NonLexicalChecker<'f> {
         };
 
         let name = self.function.locals[borrowed]
-            .name
-            .map_or_else(|| borrowed.to_string(), |name| name.to_string());
+            .ident
+            .map_or_else(|| borrowed.to_string(), |name| name.name.to_string());
         let point = |loc: Location| format!("{}[{}]", loc.block_idx, usize::from(loc.inst_idx));
 
         panic!(

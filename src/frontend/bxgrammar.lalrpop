@@ -2,6 +2,7 @@ use crate::Symbol;
 use crate::frontend::ast;
 use crate::frontend::tokens::{Token, LexicalError};
 use crate::frontend::parser::ParseCtxt;
+use crate::span::Spanned;
 use crate::types::Ty;
 use crate::types::TyKind;
 
@@ -98,7 +99,7 @@ Ident: ast::Ident = {
 }
 
 VarDecl: ast::Variable = {
-  <start:@L> "VAR" <name:Ident> "=" <value:Expression> <name_value_pair:Star<("," <Ident> "=" <Expression>)>> ":" <ty:Type> ";" <end:@R> => {
+  <start:@L> "VAR" <name:Ident> "=" <value:Expression> <name_value_pair:Star<("," <Ident> "=" <Expression>)>> ":" <ty:SpannedType> ";" <end:@R> => {
     let (mut names, mut values): (ThinVec<ast::Ident>, ThinVec<Box<ast::Expression>>) = name_value_pair.into_iter().unzip();
     names.insert(0, name);
     values.insert(0, value);
@@ -113,28 +114,32 @@ ProcDecl: ast::Declaration = {
 }
 
 BXProcDecl: ast::Declaration = {
-  <start:@L> "DEF" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:(":" <Type>)?> <block:Block> <end:@R> =>
+  <start:@L> "DEF" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:(":" <SpannedType>)?> <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, return_type, block, ctx.span(start, end)),
 }
 
 RustProcDecl: ast::Declaration = {
-  <start:@L> "FN" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <Type>)?> <block:Block> <end:@R> =>
+  <start:@L> "FN" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <SpannedType>)?> <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, return_type, block, ctx.span(start, end)),
 }
 
 CProcDecl: ast::Declaration = {
-  <start:@L> <rty:Type> <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <block:Block> <end:@R> =>
+  <start:@L> <rty:SpannedType> <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, Some(rty), block, ctx.span(start, end)),
 
-  <start:@L> "AUTO" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <Type>)?> <block:Block> <end:@R> =>
+  <start:@L> "AUTO" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <SpannedType>)?> <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, return_type, block, ctx.span(start, end)),
 }
 
-ProcArgs: ThinVec<(ast::Ident, Ty)> = {
-  <arg:Ident> ":" <ty:Type> <mut arg_type_pair:Star<("," <Ident> ":" <Type>)>> => {
+ProcArgs: ThinVec<(ast::Ident, Spanned<Ty>)> = {
+  <arg:Ident> ":" <ty:SpannedType> <mut arg_type_pair:Star<("," <Ident> ":" <SpannedType>)>> => {
     arg_type_pair.insert(0, (arg, ty));
     arg_type_pair
   }
+}
+
+SpannedType: Spanned<Ty> = {
+  <start:@L> <spanned:Type> <end:@R> => Spanned { spanned, span: ctx.span(start, end) },
 }
 
 Type: Ty = {

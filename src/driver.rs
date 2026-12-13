@@ -85,7 +85,10 @@ impl Driver {
                         let var = variable.as_ref();
 
                         for (ident, value) in var.names.iter().zip(&var.values) {
-                            insert_global_decl(ident.name, SemanticType::SimpleType(var.ty))?;
+                            insert_global_decl(
+                                ident.name,
+                                SemanticType::SimpleType(var.ty.spanned),
+                            )?;
                             let value = match value.kind {
                                 ExpressionKind::Number(value) => value,
                                 ExpressionKind::Bool(value) => value.into(),
@@ -98,9 +101,11 @@ impl Driver {
                     Declaration::Proc(proc) => {
                         let ty = SemanticType::ProcType(ProcType {
                             args_type: proc.proc_args.as_ref().map(|args| {
-                                args.iter().map(|(ident, ty)| (ident.name, *ty)).collect()
+                                args.iter()
+                                    .map(|(ident, ty)| (ident.name, ty.spanned))
+                                    .collect()
                             }),
-                            return_type: proc.return_type,
+                            return_type: proc.return_type.map(|ty| ty.spanned),
                         });
                         insert_global_decl(proc.proc_name.name, ty)?
                     }

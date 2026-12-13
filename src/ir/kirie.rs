@@ -6,7 +6,7 @@ use std::ops::{Add, Deref, DerefMut};
 use typed_index_collections::TiVec as IndexVec;
 
 use crate::Symbol;
-use crate::frontend::ast;
+use crate::frontend::ast::{self, Ident};
 use crate::ir::BasicBlocks;
 use crate::span::Span;
 use crate::types::Ty;
@@ -80,10 +80,11 @@ impl LocalId {
 /// 0 => Function return value
 /// 1..arg_count => Function arguments
 /// The rest are either user variables or temporaries.
-#[derive(Clone, Hash, PartialEq)]
+// #[derive(Clone, Hash, PartialEq)]
+#[derive(Clone)]
 pub struct LocalDecl {
-    /// Temporaries are nameless.
-    pub name: Option<Symbol>,
+    /// Temporaries are nameless, while user variables have identifiers.
+    pub ident: Option<Ident>,
     /// Type of the declaration.
     pub ty: Ty,
 }
