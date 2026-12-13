@@ -3,7 +3,8 @@ use petgraph::visit::Bfs;
 use smallvec::SmallVec;
 use typed_index_collections::TiVec as IndexVec;
 
-use crate::ir::kirie::{Inst, InstBlock, InstIdx, JumpOpcode, Label, LocalId};
+use crate::ir::kirie::{Inst, InstBlock, InstIdx, InstKind, JumpOpcode, Label, LocalId};
+use crate::span::Span;
 
 /// Represents a collection of BasicBlocks.
 #[derive(Clone)]
@@ -36,7 +37,7 @@ impl BasicBlocks {
     /// 3. If there are multiple labels, map them to the same Block.
     /// 4. Push the instructions on the blocks, making sure that no fall-through exists.
     pub fn from_instrs(instructions: InstBlock) -> Self {
-        use Inst::*;
+        use InstKind::*;
 
         let mut basic_blocks: BasicBlocks = BasicBlocks::empty();
 
@@ -53,9 +54,9 @@ impl BasicBlocks {
         let instr_end = instructions.next_key();
         for (instr_idx, instr) in instructions.iter_enumerated() {
             // The instructions after n-consecutive labels is a leader.
-            if let LabelDecl(label) = instr {
+            if let LabelDecl(label) = instr.kind {
                 next_is_leader = true;
-                consecutive_labels.push(*label);
+                consecutive_labels.push(label);
                 continue;
             }
 
@@ -100,7 +101,7 @@ impl BasicBlocks {
                 let bb = &mut basic_blocks.blocks[current_block];
 
                 for &inst in &instructions[start..end] {
-                    match inst {
+                    match inst.kind {
                         UnconditionalJump(label) => bb.set_terminator(Jump(label_to_block[&label])),
 
                         ConditionalJump {
@@ -114,9 +115,9 @@ impl BasicBlocks {
                             not_taken: leader_to_block[&end],
                         }),
 
-                        Inst::Return(tactemp) => bb.set_terminator(Return(tactemp)),
+                        InstKind::Return(tactemp) => bb.set_terminator(Return(tactemp)),
 
-                        LabelDecl(_) | Inst::Nop => continue,
+                        LabelDecl(_) | InstKind::Nop => continue,
 
                         _ => bb.push_instruction(inst),
                     }
@@ -133,10 +134,16 @@ impl BasicBlocks {
 
     /// Flattens the BasicBlocks into an instruction stream.
     pub fn serialize(mut self) -> InstBlock {
+        use InstKind::*;
+
         if self.blocks.is_empty() {
             return InstBlock::new();
         }
 
+        let synthetic = |kind| Inst {
+            kind,
+            span: Span::dummy_span(),
+        };
         let mut schedule: InstBlock = InstBlock::with_capacity(10);
         let mut schedule_order: Vec<BlockIdx> = Vec::with_capacity(self.blocks.len());
 
@@ -152,7 +159,7 @@ impl BasicBlocks {
                 terminator,
             } = std::mem::replace(&mut self.blocks[bidx], BasicBlock::new());
 
-            schedule.push(Inst::LabelDecl(Label(bidx.into())));
+            schedule.push(synthetic(LabelDecl(bidx.into())));
 
             for inst in instructions {
                 schedule.push(inst);
@@ -161,12 +168,11 @@ impl BasicBlocks {
             // The BlockIdx are mapped directly to Label, no shifting or mutation.
             // It is up to the backend to make sure that per function labels are
             // unique in the compilation unit.
-            use Inst::*;
             match terminator {
-                BlockTerminator::Return(tactemp) => schedule.push(Return(tactemp)),
+                BlockTerminator::Return(tactemp) => schedule.push(synthetic(Return(tactemp))),
 
                 BlockTerminator::Jump(block_idx) => {
-                    schedule.push(UnconditionalJump(block_idx.into()))
+                    schedule.push(synthetic(UnconditionalJump(block_idx.into())))
                 }
 
                 BlockTerminator::Branch {
@@ -175,13 +181,13 @@ impl BasicBlocks {
                     taken,
                     not_taken,
                 } => {
-                    schedule.push(ConditionalJump {
+                    schedule.push(synthetic(ConditionalJump {
                         opcode,
                         condition,
                         destination: taken.into(),
-                    });
+                    }));
 
-                    schedule.push(UnconditionalJump(not_taken.into()));
+                    schedule.push(synthetic(UnconditionalJump(not_taken.into())));
                 }
 
                 BlockTerminator::Nop | BlockTerminator::Uninit => unreachable!(),
@@ -278,7 +284,7 @@ impl From<BlockIdx> for Label {
 
 /// Represents a sequence of instructions that start with a label and end with
 /// an unconditional jump or a return.
-#[derive(Clone, Hash, PartialEq)]
+#[derive(Clone)]
 pub struct BasicBlock {
     /// Instructions that are contained in the block.
     pub instructions: InstBlock,

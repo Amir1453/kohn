@@ -1,7 +1,7 @@
 use typed_index_collections::TiVec as IndexVec;
 
 use crate::ir::basic_block::{self, BlockIdx, BlockTerminator, Location};
-use crate::ir::kirie::{self, Inst, InstIdx, LocalId, Place};
+use crate::ir::kirie::{self, InstIdx, InstKind, LocalId, Place};
 use crate::structs::BitSet;
 
 /// Represents the use(I) and def(I) sets.
@@ -38,9 +38,9 @@ impl InstUseDef {
 
     /// Constructs a new [`InstUseDef`] from an instruction.
     pub const fn new(inst: &kirie::Inst) -> Self {
-        use Inst::*;
+        use InstKind::*;
 
-        match *inst {
+        match inst.kind {
             // A constant write to a local.
             Const { destination, .. } => Self {
                 defs: Some(destination),

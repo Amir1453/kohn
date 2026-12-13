@@ -110,8 +110,8 @@ impl Asm {
     }
 
     fn lower_inst(&mut self, instr: Inst) {
-        match instr {
-            Inst::Const {
+        match instr.kind {
+            InstKind::Const {
                 destination,
                 constant,
             } => {
@@ -119,7 +119,7 @@ impl Asm {
                 self.emit(format!("\tmovq\t${}, {}", constant, dst));
             }
 
-            Inst::Copi {
+            InstKind::Copi {
                 destination,
                 source,
             } => {
@@ -129,7 +129,7 @@ impl Asm {
                 self.emit(format!("\tmovq\t%r11, {}", dst));
             }
 
-            Inst::Borrow {
+            InstKind::Borrow {
                 destination,
                 source,
                 ..
@@ -140,7 +140,7 @@ impl Asm {
                 self.emit(format!("\tmovq\t%r11, {}", dst));
             }
 
-            Inst::Load {
+            InstKind::Load {
                 destination,
                 source,
             } => {
@@ -150,7 +150,7 @@ impl Asm {
                 self.emit(format!("\tmovq\t%r11, {}", dst));
             }
 
-            Inst::Store {
+            InstKind::Store {
                 destination,
                 source,
             } => {
@@ -161,19 +161,19 @@ impl Asm {
             }
 
             // All local storage is already reserved in the function's frame.
-            Inst::StorageLive(_) | Inst::StorageDead(_) => {}
+            InstKind::StorageLive(_) | InstKind::StorageDead(_) => {}
 
-            Inst::LabelDecl(lbl) => {
+            InstKind::LabelDecl(lbl) => {
                 let label = self.format_label(&lbl);
                 self.emit(format!("{}:", label));
             }
 
-            Inst::UnconditionalJump(lbl) => {
+            InstKind::UnconditionalJump(lbl) => {
                 let label = self.format_label(&lbl);
                 self.emit(format!("\tjmp\t{}", label));
             }
 
-            Inst::ConditionalJump {
+            InstKind::ConditionalJump {
                 opcode,
                 condition,
                 destination,
@@ -192,7 +192,7 @@ impl Asm {
                 self.emit(format!("\t{}\t{}", j, label));
             }
 
-            Inst::UnaryOperation {
+            InstKind::UnaryOperation {
                 opcode,
                 operand,
                 result,
@@ -213,7 +213,7 @@ impl Asm {
                 }
             }
 
-            Inst::BinaryOperation {
+            InstKind::BinaryOperation {
                 opcode,
                 lhs,
                 rhs,
@@ -280,7 +280,7 @@ impl Asm {
                 }
             }
 
-            Inst::Parameter {
+            InstKind::Parameter {
                 nth_param,
                 source_temp,
             } => {
@@ -288,7 +288,7 @@ impl Asm {
                 self.params.push(source_temp);
             }
 
-            Inst::ProcCall {
+            InstKind::ProcCall {
                 proc_name,
                 arg_count,
                 result,
@@ -333,7 +333,7 @@ impl Asm {
                 self.params.clear();
             }
 
-            Inst::Return(opt) => {
+            InstKind::Return(opt) => {
                 if let Some(t) = opt {
                     let src = self.local_for(t);
                     self.emit(format!("\tmovq\t{}, %rax", src));
@@ -344,7 +344,7 @@ impl Asm {
                 self.emit("\tretq");
             }
 
-            Inst::Nop => {
+            InstKind::Nop => {
                 self.emit("nop");
             }
         }

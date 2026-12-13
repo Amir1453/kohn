@@ -6,7 +6,7 @@ use crate::borrowck::EnforceBorrow;
 use crate::dataflow::CfgLiveness;
 use crate::dataflow::use_def::InstUseDef;
 use crate::ir::basic_block::{BlockIdx, Location};
-use crate::ir::kirie::{self, BorrowKind, Inst, LocalId, Place};
+use crate::ir::kirie::{self, BorrowKind, Inst, InstKind, LocalId, Place};
 use crate::structs::BitSet;
 
 crate::index::index_type!(LoanId);
@@ -50,11 +50,11 @@ impl LoanTable {
 
             // For every instruction that is a borrow, create a loan and populate the table.
             for (inst_idx, instruction) in block.instructions.iter_enumerated() {
-                let Inst::Borrow {
+                let InstKind::Borrow {
                     kind,
                     destination: borrower,
                     source: borrowed_place,
-                } = *instruction
+                } = instruction.kind
                 else {
                     continue;
                 };
@@ -209,8 +209,8 @@ impl<'f> NonLexicalChecker<'f> {
         // Dereferencing a holder uses the pointer local, so it doesn't count
         // as a direct read of the borrowed local.
         let access = if facts.defs == Some(borrowed) {
-            match self.function.instructions.blocks[at.block_idx].instructions[at.inst_idx] {
-                Inst::StorageDead(_) => "end the lifetime of",
+            match self.function.instructions.blocks[at.block_idx].instructions[at.inst_idx].kind {
+                InstKind::StorageDead(_) => "end the lifetime of",
                 _ => "write to",
             }
         } else if facts.uses.contains(&Some(borrowed)) {
@@ -245,13 +245,13 @@ impl<'f> NonLexicalChecker<'f> {
 
 /// Only direct copies can transfer a reference in the single-level model.
 fn copy_source(inst: &Inst) -> Option<LocalId> {
-    match *inst {
-        Inst::Copi { source, .. }
-        | Inst::Load {
+    match inst.kind {
+        InstKind::Copi { source, .. }
+        | InstKind::Load {
             source: Place::Local(source),
             ..
         }
-        | Inst::Store {
+        | InstKind::Store {
             destination: Place::Local(_),
             source,
         } => Some(source),

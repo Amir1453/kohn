@@ -103,15 +103,15 @@ crate::index::index_type!(InstIdx);
 /// Represents a sequence of instructions.
 pub type InstBlock = IndexVec<InstIdx, Inst>;
 
-// #[derive(Copy, Clone, Hash, PartialEq, Default)]
-// pub struct Inst {
-//     pub kind: InstKind,
-//     pub span: Span,
-// }
+#[derive(Copy, Clone, Default)]
+pub struct Inst {
+    pub kind: InstKind,
+    pub span: Span,
+}
 
 /// Represents instruction kinds in kirie.
 #[derive(Copy, Clone, Hash, PartialEq, Default)]
-pub enum Inst {
+pub enum InstKind {
     /// Represents initializing a local with a constant.
     Const {
         /// Local to initialize.
@@ -358,9 +358,9 @@ impl fmt::Display for FnDecl {
 
 impl Inst {
     pub fn modifies_temp(&self, temp: &LocalId) -> bool {
-        use Inst::*;
+        use InstKind::*;
 
-        match self {
+        match &self.kind {
             Const { destination, .. }
             | Copi { destination, .. }
             | Borrow { destination, .. }
@@ -384,10 +384,10 @@ impl Inst {
     /// But it cannot, since it Terminator is via BlockIdx.
     /// How about Option<Inst> then ?
     pub fn is_terminator(&self) -> bool {
-        use Inst::*;
+        use InstKind::*;
 
         matches!(
-            self,
+            self.kind,
             UnconditionalJump(_) | ConditionalJump { .. } | Return(_)
         )
     }
@@ -400,19 +400,33 @@ impl fmt::Debug for Inst {
 }
 
 impl fmt::Display for Inst {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.kind)
+    }
+}
+
+impl fmt::Debug for InstKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self)
+    }
+}
+
+impl fmt::Display for InstKind {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            Inst::Const {
+        use InstKind::*;
+
+        match &self {
+            Const {
                 destination,
                 constant,
             } => write!(f, "{} = const {}", destination, constant),
 
-            Inst::Copi {
+            Copi {
                 destination,
                 source,
             } => write!(f, "{} = copy {}", destination, source),
 
-            Inst::Borrow {
+            Borrow {
                 kind,
                 destination,
                 source,
@@ -421,60 +435,60 @@ impl fmt::Display for Inst {
                 BorrowKind::Mutable => write!(f, "{} = &mut {}", destination, source),
             },
 
-            Inst::Load {
+            Load {
                 destination,
                 source,
             } => write!(f, "{} = load {}", destination, source),
 
-            Inst::Store {
+            Store {
                 destination,
                 source,
             } => write!(f, "store {} <- {}", destination, source),
 
-            Inst::StorageLive(local) => write!(f, "StorageLive({})", local),
+            StorageLive(local) => write!(f, "StorageLive({})", local),
 
-            Inst::StorageDead(local) => write!(f, "StorageDead({})", local),
+            StorageDead(local) => write!(f, "StorageDead({})", local),
 
-            Inst::LabelDecl(label) => write!(f, "{}:", label),
+            LabelDecl(label) => write!(f, "{}:", label),
 
-            Inst::UnconditionalJump(label) => write!(f, "br label {}", label),
+            UnconditionalJump(label) => write!(f, "br label {}", label),
 
-            Inst::ConditionalJump {
+            ConditionalJump {
                 opcode,
                 condition,
                 destination,
             } => write!(f, "{} {}, {}", opcode, condition, destination),
 
-            Inst::UnaryOperation {
+            UnaryOperation {
                 opcode,
                 operand,
                 result,
             } => write!(f, "{} = {} {}", result, opcode, operand),
 
-            Inst::BinaryOperation {
+            BinaryOperation {
                 opcode,
                 lhs,
                 rhs,
                 result,
             } => write!(f, "{} = {} {}, {}", result, opcode, lhs, rhs),
 
-            Inst::Parameter {
+            Parameter {
                 nth_param,
                 source_temp,
             } => write!(f, "param {}, {}", nth_param, source_temp),
 
-            Inst::ProcCall {
+            ProcCall {
                 proc_name,
                 arg_count,
                 result,
             } => write!(f, "{} = call @{}, {}", result, proc_name, arg_count),
 
-            Inst::Return(tactemp) => match tactemp {
+            Return(tactemp) => match tactemp {
                 Some(temp) => write!(f, "ret {}", temp),
                 None => write!(f, "ret void"),
             },
 
-            Inst::Nop => write!(f, "nop;"),
+            Nop => write!(f, "nop;"),
         }
     }
 }

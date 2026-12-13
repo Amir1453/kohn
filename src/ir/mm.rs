@@ -7,6 +7,7 @@ use crate::Symbol;
 use crate::frontend::ast::{self, *};
 use crate::ir::BasicBlocks;
 use crate::ir::kirie::{self, *};
+use crate::span::Span;
 use crate::structs::Stack;
 use crate::types::Ty;
 
@@ -43,7 +44,7 @@ impl MM {
     }
 
     fn munch_program(mut self, program: Program) -> Kirie {
-        use Inst::*;
+        use InstKind::*;
 
         for decl in program.0 {
             match decl {
@@ -127,7 +128,7 @@ impl MM {
     }
 
     fn munch_statement(&mut self, stmt: Statement) {
-        use Inst::*;
+        use InstKind::*;
 
         match stmt.kind {
             StatementKind::Variable(variable) => {
@@ -284,7 +285,7 @@ impl MM {
     }
 
     fn munch_expression_into(&mut self, expr: Expression, destination: LocalId) {
-        use Inst::*;
+        use InstKind::*;
 
         let ty = expr.get_type();
 
@@ -425,7 +426,7 @@ impl MM {
     }
 
     fn munch_boolean_expression(&mut self, expr: Expression, tlabel: Label, flabel: Label) {
-        use Inst::*;
+        use InstKind::*;
         use JumpOpcode::*;
 
         match expr.kind {
@@ -559,7 +560,7 @@ impl MM {
 
     fn storage_live(&mut self, local: LocalId) {
         self.scope_locals.top_mut().unwrap().push(local);
-        self.emit(Inst::StorageLive(local));
+        self.emit(InstKind::StorageLive(local));
     }
 
     fn storage_dead(&mut self, depth: usize) {
@@ -571,7 +572,7 @@ impl MM {
             .flat_map(|scope| scope.iter().rev().copied())
             .collect();
         for local in locals {
-            self.emit(Inst::StorageDead(local));
+            self.emit(InstKind::StorageDead(local));
         }
     }
 
@@ -581,12 +582,15 @@ impl MM {
         lbl
     }
 
-    fn emit(&mut self, inst: Inst) {
-        self.proc_instructions.push(inst);
+    fn emit(&mut self, kind: InstKind) {
+        self.proc_instructions.push(Inst {
+            kind,
+            span: Span::dummy_span(),
+        });
     }
 
     fn emit_label(&mut self, label: Label) {
-        self.proc_instructions.push(Inst::LabelDecl(label));
+        self.emit(InstKind::LabelDecl(label));
     }
 
     // Stack helpers
@@ -598,17 +602,17 @@ impl MM {
     }
 
     fn munch_variable_value(&mut self, name: Symbol, destination: LocalId) {
-        let inst = match self.current_var_get(&name) {
-            Some(source) => Inst::Load {
+        let kind = match self.current_var_get(&name) {
+            Some(source) => InstKind::Load {
                 destination,
                 source,
             },
-            None => Inst::Const {
+            None => InstKind::Const {
                 destination,
                 constant: self.constants[&name],
             },
         };
-        self.emit(inst);
+        self.emit(kind);
     }
 
     pub fn current_var_get(&self, name: &Symbol) -> Option<Place> {
