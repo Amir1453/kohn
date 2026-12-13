@@ -8,6 +8,8 @@ mod structs;
 
 pub mod driver;
 
+mod ctxt;
+mod diag;
 mod globals;
 mod index;
 mod options;

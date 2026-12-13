@@ -40,6 +40,11 @@ impl Span {
     }
 }
 
+pub struct Spanned<T> {
+    pub spanned: T,
+    pub span: Span,
+}
+
 crate::index::index_type!(FileId);
 
 /// The SourceMap stores the source files that were processed during compilation.

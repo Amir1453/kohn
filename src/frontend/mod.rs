@@ -1,4 +1,5 @@
 pub mod ast;
+pub mod definitions;
 pub mod lexer;
 pub mod parser;
 pub mod retchecker;
