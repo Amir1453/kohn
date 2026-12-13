@@ -7,7 +7,7 @@ use crate::dataflow::CfgLiveness;
 use crate::ir::basic_block;
 use crate::ir::basic_block::BlockIdx;
 use crate::ir::kirie;
-use crate::structs::BitSet;
+// use crate::structs::BitSet;
 
 crate::index::index_type!(LoanId);
 
@@ -83,14 +83,14 @@ impl LoanTable {
 
 /// Hopefully does NonLexicalLifetimes checking.
 pub struct NonLexicalChecker<'f> {
+    /// Reference to the function we will be borrow checking.
+    function: &'f kirie::FnDecl,
+
     /// Loans are stored here, as well as a map from Location to a Loan.
     loan_table: LoanTable,
-    /// Reference provenance before each block's first instruction.
-    origins: IndexVec<BlockIdx, BitSet<kirie::LocalId>>,
+
     /// The Liveness information.
     liveness: CfgLiveness,
-    /// Reference to the function we will be borrow checking.
-    fn_decl: &'f kirie::FnDecl,
 }
 
 impl EnforceBorrow for NonLexicalChecker<'_> {
@@ -102,11 +102,13 @@ impl EnforceBorrow for NonLexicalChecker<'_> {
 
 impl<'f> NonLexicalChecker<'f> {
     fn new(function: &'f kirie::FnDecl) -> Self {
+        let loan_table = LoanTable::new(function);
+        let liveness = CfgLiveness::new(function);
+
         let checker = Self {
-            loan_table: LoanTable::new(function),
-            origins: IndexVec::new(),
-            liveness: CfgLiveness::new(function),
-            fn_decl: function,
+            loan_table,
+            liveness,
+            function,
         };
 
         checker
