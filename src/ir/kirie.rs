@@ -273,8 +273,14 @@ pub enum BinOp {
 }
 
 impl Kirie {
-    pub fn new() -> Self {
+    #[must_use]
+    #[inline(always)]
+    pub const fn new() -> Self {
         Self(Vec::new())
+    }
+
+    pub fn extend(&mut self, other: Self) {
+        self.0.extend(other.0);
     }
 }
 
@@ -310,7 +316,9 @@ impl fmt::Display for Declaration {
 }
 
 impl ConstDecl {
-    pub fn new(name: Symbol, value: i64) -> Self {
+    #[must_use]
+    #[inline(always)]
+    pub const fn new(name: Symbol, value: i64) -> Self {
         Self { name, value }
     }
 }
@@ -322,7 +330,9 @@ impl fmt::Display for ConstDecl {
 }
 
 impl FnDecl {
-    pub fn new(
+    #[must_use]
+    #[inline(always)]
+    pub const fn new(
         name: Symbol,
         arg_count: u32,
         locals: IndexVec<LocalId, LocalDecl>,
@@ -384,7 +394,7 @@ impl Inst {
     /// Should this return Option<Terminator> instead ?
     /// But it cannot, since it Terminator is via BlockIdx.
     /// How about Option<Inst> then ?
-    pub fn is_terminator(&self) -> bool {
+    pub const fn is_terminator(&self) -> bool {
         use InstKind::*;
 
         matches!(

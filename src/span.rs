@@ -55,7 +55,7 @@ pub struct SourceMap {
 }
 
 impl SourceMap {
-    pub fn new(compilation_units: Vec<PathBuf>) -> anyhow::Result<Self> {
+    pub fn new(compilation_units: &[PathBuf]) -> anyhow::Result<Self> {
         let mut files = IndexVec::<FileId, SourceFile>::with_capacity(compilation_units.len());
         let mut file_offset = 0u32;
 
@@ -71,7 +71,7 @@ impl SourceMap {
             }
 
             let file = SourceFile {
-                path: cu,
+                path: cu.clone(),
                 source,
                 line_starts,
                 offset: file_offset,

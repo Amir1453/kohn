@@ -1,5 +1,7 @@
 # Execution
 
+Needs `binutils` to assemble and link. Or just use the flake.nix.
+
 ## Cargo
 
 To build:

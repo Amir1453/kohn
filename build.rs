@@ -3,6 +3,7 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
+    process::Command,
     sync::LazyLock,
 };
 
@@ -19,9 +20,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=tests/examples");
     println!("cargo:rerun-if-changed=tests/regression");
     println!("cargo:rerun-if-changed=bxruntime.c");
+    println!("cargo:rerun-if-env-changed=CC");
 
+    compile_runtime()?;
     lalrpop::process_root()?;
     generate_tests()?;
+
+    Ok(())
+}
+
+fn compile_runtime() -> std::io::Result<()> {
+    let cc = env::var_os("CC").unwrap_or_else(|| "cc".into());
+    let object = Path::new(&*OUT_DIR).join("bxruntime.o");
+    let status = Command::new(&cc)
+        .arg("-c")
+        .arg(CARGO_MANIFEST_DIR.join("bxruntime.c"))
+        .arg("-o")
+        .arg(&object)
+        .status()
+        .map_err(|err| std::io::Error::other(format!("failed to run {cc:?}: {err}")))?;
+
+    if !status.success() {
+        return Err(std::io::Error::other(format!(
+            "compiling bxruntime.c failed with {status}"
+        )));
+    }
+
+    println!("cargo:rustc-env=BXRUNTIME_OBJECT={}", object.display());
 
     Ok(())
 }
@@ -37,8 +62,6 @@ fn generate_integration_tests() -> Result<(), std::io::Error> {
     let dest_path = Path::new(&*OUT_DIR).join("gen_tests.rs");
 
     let test_dir = CARGO_MANIFEST_DIR.join("tests").join("examples");
-
-    let print_c = CARGO_MANIFEST_DIR.join("bxruntime.c");
 
     let mut src = String::new();
 
@@ -72,7 +95,7 @@ fn integration_{stem}() {{
 
     let gcc_status = Command::new("gcc")
         .arg(asm_path.as_os_str())
-        .arg("{print_c}")
+        .arg(env!("BXRUNTIME_OBJECT"))
         .arg("-o")
         .arg("{exe_path}")
         .status()
@@ -100,7 +123,6 @@ fn integration_{stem}() {{
             p = p.display(),
             asm_path = asm_path.display(),
             tac_path = tac_path.display(),
-            print_c = print_c.display(),
             exe_path = exe_path.display(),
             exoutput_file = exoutput_file.display()
         ));

@@ -67,6 +67,7 @@
           rustfmt
           clippy
           rust-analyzer
+          binutils
           gcc
           gdb
           gnumake

@@ -54,7 +54,7 @@ pub struct CompilerOptions {
     pub warning_options: Vec<WarningOptions>,
     #[allow(dead_code)]
     pub cfg_instrumentation_options: Vec<CFGInstrumentationOptions>,
-    pub out_path: Option<PathBuf>,
+    pub out_path: PathBuf,
 }
 
 impl CompilerOptions {
@@ -96,11 +96,6 @@ impl CompilerOptions {
                     continue;
                 }
 
-                if !output.ends_with(".s") {
-                    errors.add_error(OArgumentNotASM);
-                    continue;
-                }
-
                 out_path = Some(PathBuf::from(output));
                 continue;
             }
@@ -112,9 +107,16 @@ impl CompilerOptions {
             errors.add_error(EmptyInput);
         }
 
-        if out_path.is_some() && compilation_units.len() > 1 {
-            errors.add_error(OArgumentTooManyCU);
-        }
+        let out_path = match out_path {
+            Some(path) => path,
+            None => match env::current_dir() {
+                Ok(dir) => dir.join("a.out"),
+                Err(err) => {
+                    errors.add_error(CurrentDir(err.to_string()));
+                    return Err(errors);
+                }
+            },
+        };
 
         errors.resolve()?;
 
@@ -131,7 +133,7 @@ impl CompilerOptions {
             compilation_units: vec![input.into()],
             warning_options: Vec::new(),
             cfg_instrumentation_options: Vec::new(),
-            out_path: Some(output.into()),
+            out_path: output.into(),
         }
     }
 }
@@ -140,12 +142,10 @@ impl CompilerOptions {
 pub enum CompilerOptionsErrorType {
     #[error("-o argument not specified")]
     OArgumentNotSpecified,
-    #[error("-o argument must be an assembly file (.s)")]
-    OArgumentNotASM,
     #[error("-o argument was provided too many times")]
     OArgumentDuplicated,
-    #[error("cannot specify -o with multiple files")]
-    OArgumentTooManyCU,
+    #[error("cannot determine current directory: {0}")]
+    CurrentDir(String),
 
     #[error("no input files")]
     EmptyInput,

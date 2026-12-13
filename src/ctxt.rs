@@ -1,6 +1,8 @@
 use crate::diag::DiagCtxt;
 use crate::frontend::ast;
 use crate::frontend::definitions::{Consts, DuplicateDefinition, GlobalDefs};
+use crate::options::CompilerOptions;
+use crate::span::SourceMap;
 use crate::structs::FreezeLock;
 
 /// The compilation context, currently WIP
@@ -44,17 +46,21 @@ pub struct GlobalCtxt {
     diag: DiagCtxt,
     defs: FreezeLock<GlobalDefs>,
     consts: FreezeLock<Consts>,
+    source_map: SourceMap,
+    options: CompilerOptions,
 }
 
 impl GlobalCtxt {
     #[must_use]
     #[inline(always)]
-    pub fn new() -> Self {
-        Self {
+    pub fn new(options: CompilerOptions) -> anyhow::Result<Self> {
+        Ok(Self {
             diag: DiagCtxt::new(),
             defs: FreezeLock::new(GlobalDefs::new()),
             consts: FreezeLock::new(Consts::new()),
-        }
+            source_map: SourceMap::new(&options.compilation_units)?,
+            options,
+        })
     }
 
     /// Collect definitions and constant values before either table is frozen.
@@ -93,5 +99,15 @@ impl<'kcx> KohnCtxt<'kcx> {
     #[inline]
     pub fn consts(self) -> &'kcx Consts {
         self.gcx.consts.freeze()
+    }
+
+    #[inline]
+    pub fn source_map(self) -> &'kcx SourceMap {
+        &self.gcx.source_map
+    }
+
+    #[inline]
+    pub fn options(self) -> &'kcx CompilerOptions {
+        &self.gcx.options
     }
 }
