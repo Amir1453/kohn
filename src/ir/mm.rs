@@ -72,7 +72,7 @@ impl MM {
                     // Get the argument count
                     let arg_count = proc_args.as_ref().map_or(0, |args| args.len() as u32);
                     // LocalIds 1 to arg_count map to the function arguments.
-                    for (name, ty) in proc_args.into_iter().flatten() {
+                    for (Ident { name, .. }, ty) in proc_args.into_iter().flatten() {
                         let local = self.fresh_local(ty, Some(name));
                         self.current_vars_insert(name, Place::Local(local));
                     }
@@ -89,7 +89,8 @@ impl MM {
 
                     // Get the function locals, create the function declaration.
                     let locals = std::mem::take(&mut self.locals);
-                    let fn_decl = kirie::FnDecl::new(proc_name, arg_count, locals, instructions);
+                    let fn_decl =
+                        kirie::FnDecl::new(proc_name.name, arg_count, locals, instructions);
 
                     // Push the function to Kirie.
                     self.kirie.push(kirie::Declaration {
@@ -106,7 +107,7 @@ impl MM {
     }
 
     fn munch_const(&mut self, var: Variable) {
-        for name in var.names {
+        for Ident { name, .. } in var.names {
             let value = self.constants[&name];
             self.kirie.push(kirie::Declaration {
                 kind: DeclKind::Const(ConstDecl::new(name, value)),
@@ -231,7 +232,7 @@ impl MM {
     }
 
     fn munch_variable(&mut self, var: Variable) {
-        for (name, value_expr) in var.names.into_iter().zip(var.values) {
+        for (Ident { name, .. }, value_expr) in var.names.into_iter().zip(var.values) {
             let local = self.fresh_local(var.ty, Some(name));
             self.storage_live(local);
             let place = Place::Local(local);
@@ -243,8 +244,8 @@ impl MM {
     /// Return the storage denoted by an expression, without loading its value.
     fn munch_place(&mut self, expr: Expression, usage: PlaceUse) -> Place {
         let ty = expr.get_type();
-        if let ExpressionKind::Variable(name) = &expr.kind
-            && let Some(place) = self.current_var_get(name)
+        if let ExpressionKind::Variable(ident) = &expr.kind
+            && let Some(place) = self.current_var_get(&ident.name)
         {
             return place;
         }
@@ -269,8 +270,8 @@ impl MM {
 
     /// An immediate dereference can use the pointer's own local directly.
     fn munch_deref_place(&mut self, pointer: Expression) -> Place {
-        if let ExpressionKind::Variable(name) = &pointer.kind
-            && let Some(Place::Local(local)) = self.current_var_get(name)
+        if let ExpressionKind::Variable(ident) = &pointer.kind
+            && let Some(Place::Local(local)) = self.current_var_get(&ident.name)
         {
             return Place::Deref(local);
         }
@@ -310,7 +311,9 @@ impl MM {
             self.emit_label(olabel);
         } else {
             match expr.kind {
-                ExpressionKind::Variable(name, ..) => self.munch_variable_value(name, destination),
+                ExpressionKind::Variable(ident) => {
+                    self.munch_variable_value(ident.name, destination)
+                }
 
                 ExpressionKind::Number(num) => {
                     self.emit(Const {
@@ -393,7 +396,7 @@ impl MM {
                         });
                     }
 
-                    if proc_name.as_str() == "print" {
+                    if proc_name.name.as_str() == "print" {
                         match first_exp_type {
                             Ty::INT => {
                                 self.emit(ProcCall {
@@ -413,7 +416,7 @@ impl MM {
                         }
                     } else {
                         self.emit(ProcCall {
-                            proc_name,
+                            proc_name: proc_name.name,
                             arg_count,
                             result: destination,
                         });
@@ -430,9 +433,9 @@ impl MM {
         use JumpOpcode::*;
 
         match expr.kind {
-            ExpressionKind::Variable(name, ..) => {
+            ExpressionKind::Variable(ident) => {
                 let temp = self.fresh_local(Ty::BOOL, None);
-                self.munch_variable_value(name, temp);
+                self.munch_variable_value(ident.name, temp);
 
                 self.emit(ConditionalJump {
                     opcode: JZ,
@@ -537,7 +540,7 @@ impl MM {
 
                 let result = self.fresh_local(Ty::BOOL, None);
                 self.emit(ProcCall {
-                    proc_name,
+                    proc_name: proc_name.name,
                     arg_count,
                     result,
                 });

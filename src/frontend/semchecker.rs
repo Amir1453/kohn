@@ -42,7 +42,7 @@ impl SemChecker {
                     self.scopes.push(HashSet::new());
                     if let Some(args) = &proc.proc_args {
                         args.iter()
-                            .for_each(|(name, _)| self.current_scope_insert(*name));
+                            .for_each(|(ident, _)| self.current_scope_insert(ident.name));
                     }
 
                     self.check_block(&proc.block);
@@ -86,19 +86,19 @@ impl SemChecker {
                     self.collect_error(SyntaxErrorType::Generic, None);
                 }
 
-                if let ExpressionKind::Variable(name) = target.kind
+                if let ExpressionKind::Variable(ident) = target.kind
                     && self
                         .scopes
                         .iter()
                         .next()
-                        .is_some_and(|scope| scope.contains(&name))
+                        .is_some_and(|scope| scope.contains(&ident.name))
                     && !self
                         .scopes
                         .iter()
                         .skip(1)
-                        .any(|scope| scope.contains(&name))
+                        .any(|scope| scope.contains(&ident.name))
                 {
-                    self.collect_error(SyntaxErrorType::AssignmentToConst, Some(target.span));
+                    self.collect_error(SyntaxErrorType::AssignmentToConst, Some(ident.span));
                 }
 
                 self.check_expression(target);
@@ -146,16 +146,16 @@ impl SemChecker {
     }
 
     fn check_variable(&mut self, var: &Variable) {
-        for (name, expr) in zip(&var.names, &var.values) {
+        for (ident, expr) in zip(&var.names, &var.values) {
             self.check_expression(expr);
-            self.check_non_declared(name);
+            self.check_non_declared(ident);
         }
     }
 
     fn check_expression(&mut self, expr: &Expression) {
         match &expr.kind {
-            ExpressionKind::Variable(name, ..) => {
-                self.check_declared(name);
+            ExpressionKind::Variable(ident) => {
+                self.check_declared(ident);
             }
 
             ExpressionKind::Number(_) => {}
@@ -195,17 +195,17 @@ impl SemChecker {
         }
     }
 
-    fn check_non_declared(&mut self, name: &Symbol) {
-        if self.current_scope_contains(name) {
-            self.collect_error(SyntaxErrorType::DuplicateVariable, None);
+    fn check_non_declared(&mut self, ident: &Ident) {
+        if self.current_scope_contains(&ident.name) {
+            self.collect_error(SyntaxErrorType::DuplicateVariable, Some(ident.span));
         } else {
-            self.current_scope_insert(*name);
+            self.current_scope_insert(ident.name);
         }
     }
 
-    fn check_declared(&mut self, name: &Symbol) {
-        if !(self.any_scope_contains(name)) {
-            self.collect_error(SyntaxErrorType::MissingVariable, None);
+    fn check_declared(&mut self, ident: &Ident) {
+        if !self.any_scope_contains(&ident.name) {
+            self.collect_error(SyntaxErrorType::MissingVariable, Some(ident.span));
         }
     }
 

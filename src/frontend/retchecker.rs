@@ -11,12 +11,13 @@ impl RetChecker {
 
         for decl in &program.0 {
             if let super::ast::Declaration::Proc(proc) = decl {
-                if proc.proc_name.as_str() == "main" {
+                let name = proc.proc_name.name.as_str();
+                if name == "main" {
                     continue;
                 }
 
                 if !Self::check_block(&proc.block) {
-                    errors.add_error(NoReturnError(proc.proc_name.as_str().into()));
+                    errors.add_error(NoReturnError(name.into()));
                 }
             }
         }

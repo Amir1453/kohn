@@ -1,8 +1,7 @@
 use thin_vec::ThinVec;
 
-use crate::Symbol;
 use crate::frontend::ast::{BinOp, UnOp};
-use crate::frontend::ast::{Block, Declaration, ProcDecl};
+use crate::frontend::ast::{Block, Declaration, Ident, ProcDecl};
 use crate::frontend::ast::{Expression, ExpressionKind};
 use crate::frontend::ast::{Statement, StatementKind};
 use crate::span::Span;
@@ -61,8 +60,8 @@ impl ParseCtxt {
 
     pub fn proc_decl(
         &self,
-        proc_name: Symbol,
-        proc_args: Option<ThinVec<(Symbol, Ty)>>,
+        proc_name: Ident,
+        proc_args: Option<ThinVec<(Ident, Ty)>>,
         return_type: Option<Ty>,
         block: Box<Block>,
         span: Span,
@@ -78,5 +77,53 @@ impl ParseCtxt {
 
     pub fn statement(&self, kind: StatementKind, span: Span) -> Statement {
         Statement { kind, span }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frontend::{BXParser, Lexer};
+    use crate::globals::create_session_globals_then;
+
+    #[test]
+    fn identifiers_keep_their_own_token_spans() {
+        create_session_globals_then(|| {
+            let source = "def demo(x: int, y: int) { var a = (x), b = y : int; print(a); }";
+            let ctx = ParseCtxt::new(100);
+            let program = BXParser::new().parse(&ctx, Lexer::new(source)).unwrap();
+            let Declaration::Proc(proc) = &program.0[0] else {
+                panic!("expected a procedure");
+            };
+            let check = |ident: Ident, name: &str, start: u32| {
+                assert_eq!(ident.name.as_str(), name);
+                assert_eq!(ident.span, Span::new(start, start + name.len() as u32));
+            };
+
+            check(proc.proc_name, "demo", 104);
+            let args = proc.proc_args.as_ref().unwrap();
+            check(args[0].0, "x", 109);
+            check(args[1].0, "y", 117);
+
+            let StatementKind::Variable(var) = &proc.block.statements[0].kind else {
+                panic!("expected a variable declaration");
+            };
+            check(var.names[0], "a", 131);
+            check(var.names[1], "b", 140);
+            let ExpressionKind::Variable(x) = var.values[0].kind else {
+                panic!("expected a variable reference");
+            };
+            assert_eq!(var.values[0].span, Span::new(135, 138));
+            assert_eq!(x.name, args[0].0.name);
+            check(x, "x", 136);
+
+            let StatementKind::Eval(call) = &proc.block.statements[1].kind else {
+                panic!("expected an expression statement");
+            };
+            let ExpressionKind::ProcCall { proc_name, .. } = call.kind else {
+                panic!("expected a procedure call");
+            };
+            check(proc_name, "print", 153);
+        });
     }
 }

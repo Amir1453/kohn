@@ -93,9 +93,13 @@ Declaration: ast::Declaration = {
   <proc_decl:ProcDecl> => proc_decl,
 }
 
+Ident: ast::Ident = {
+  <start:@L> <name:"IDENT"> <end:@R> => ast::Ident { name, span: ctx.span(start, end) },
+}
+
 VarDecl: ast::Variable = {
-  <start:@L> "VAR" <name:"IDENT"> "=" <value:Expression> <name_value_pair:Star<("," <"IDENT"> "=" <Expression>)>> ":" <ty:Type> ";" <end:@R> => {
-    let (mut names, mut values): (ThinVec<Symbol>, ThinVec<Box<ast::Expression>>) = name_value_pair.into_iter().unzip();
+  <start:@L> "VAR" <name:Ident> "=" <value:Expression> <name_value_pair:Star<("," <Ident> "=" <Expression>)>> ":" <ty:Type> ";" <end:@R> => {
+    let (mut names, mut values): (ThinVec<ast::Ident>, ThinVec<Box<ast::Expression>>) = name_value_pair.into_iter().unzip();
     names.insert(0, name);
     values.insert(0, value);
     ast::Variable {names, values, ty, span: ctx.span(start, end)}
@@ -109,25 +113,25 @@ ProcDecl: ast::Declaration = {
 }
 
 BXProcDecl: ast::Declaration = {
-  <start:@L> "DEF" <proc_name:"IDENT"> "(" <proc_args:ProcArgs?> ")" <return_type:(":" <Type>)?> <block:Block> <end:@R> =>
+  <start:@L> "DEF" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:(":" <Type>)?> <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, return_type, block, ctx.span(start, end)),
 }
 
 RustProcDecl: ast::Declaration = {
-  <start:@L> "FN" <proc_name:"IDENT"> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <Type>)?> <block:Block> <end:@R> =>
+  <start:@L> "FN" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <Type>)?> <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, return_type, block, ctx.span(start, end)),
 }
 
 CProcDecl: ast::Declaration = {
-  <start:@L> <rty:Type> <proc_name:"IDENT"> "(" <proc_args:ProcArgs?> ")" <block:Block> <end:@R> =>
+  <start:@L> <rty:Type> <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, Some(rty), block, ctx.span(start, end)),
 
-  <start:@L> "AUTO" <proc_name:"IDENT"> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <Type>)?> <block:Block> <end:@R> =>
+  <start:@L> "AUTO" <proc_name:Ident> "(" <proc_args:ProcArgs?> ")" <return_type:("->" <Type>)?> <block:Block> <end:@R> =>
     ctx.proc_decl(proc_name, proc_args, return_type, block, ctx.span(start, end)),
 }
 
-ProcArgs: ThinVec<(Symbol, Ty)> = {
-  <arg:"IDENT"> ":" <ty:Type> <mut arg_type_pair:Star<("," <"IDENT"> ":" <Type>)>> => {
+ProcArgs: ThinVec<(ast::Ident, Ty)> = {
+  <arg:Ident> ":" <ty:Type> <mut arg_type_pair:Star<("," <Ident> ":" <Type>)>> => {
     arg_type_pair.insert(0, (arg, ty));
     arg_type_pair
   }
@@ -307,9 +311,7 @@ Term: Box<ast::Expression> = {
     ctx.expr(ast::ExpressionKind::Number(val), ctx.span(start, end), Some(Ty::INT))
   },
 
-  <start:@L> <name:"IDENT"> <end:@R> => {
-    ctx.expr(ast::ExpressionKind::Variable(name), ctx.span(start, end), None)
-  },
+  <ident:Ident> => ctx.expr(ast::ExpressionKind::Variable(ident), ident.span, None),
 
   <start:@L> "TRUE" <end:@R> => {
     ctx.expr(ast::ExpressionKind::Bool(true), ctx.span(start, end), Some(Ty::BOOL))
@@ -326,7 +328,7 @@ Term: Box<ast::Expression> = {
 }
 
 ProcCall: Box<ast::Expression> = {
-  <start:@L> <proc_name:"IDENT"> "(" <proc_args:ProcCallArgs?> ")" <end:@R> => 
+  <start:@L> <proc_name:Ident> "(" <proc_args:ProcCallArgs?> ")" <end:@R> =>
   ctx.expr(
     ast::ExpressionKind::ProcCall {
       proc_name,

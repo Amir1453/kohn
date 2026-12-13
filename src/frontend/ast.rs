@@ -18,7 +18,7 @@ pub enum Declaration {
 }
 
 pub struct Variable {
-    pub names: ThinVec<Symbol>,
+    pub names: ThinVec<Ident>,
     pub values: ThinVec<Box<Expression>>,
     pub ty: Ty,
     pub span: Span,
@@ -27,7 +27,7 @@ pub struct Variable {
 /// Represents a structure declaration..
 pub struct Structure {
     /// The name of the structure.
-    pub name: Symbol,
+    pub name: Ident,
     /// The span of the structure declaration.
     pub span: Span,
     /// The fields of the declaration.
@@ -37,19 +37,20 @@ pub struct Structure {
 
 /// Represents a field of a struct.
 pub struct FieldDef {
-    pub name: Symbol,
+    pub name: Ident,
     pub span: Span,
     pub ty: Ty,
 }
 
 pub struct ProcDecl {
-    pub proc_name: Symbol,
-    pub proc_args: Option<ThinVec<(Symbol, Ty)>>,
+    pub proc_name: Ident,
+    pub proc_args: Option<ThinVec<(Ident, Ty)>>,
     pub return_type: Option<Ty>,
     pub block: Box<Block>,
     pub span: Span,
 }
 
+/// An interned name and the span of this occurrence in the source.
 #[derive(Clone, Copy, Debug)]
 pub struct Ident {
     pub name: Symbol,
@@ -102,7 +103,7 @@ pub struct Expression {
 }
 
 pub enum ExpressionKind {
-    Variable(Symbol),
+    Variable(Ident),
     Number(i64),
     Bool(bool),
 
@@ -118,7 +119,7 @@ pub enum ExpressionKind {
     },
 
     ProcCall {
-        proc_name: Symbol,
+        proc_name: Ident,
         proc_args: Option<ThinVec<Box<Expression>>>,
     },
 }

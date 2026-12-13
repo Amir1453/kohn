@@ -39,8 +39,8 @@ impl TypeChecker {
                     self.current_return_type = proc.return_type;
                     self.scopes.push(HashMap::new());
 
-                    for (name, ty) in proc.proc_args.iter_mut().flatten() {
-                        self.current_scope_insert_simple(*name, *ty);
+                    for (ident, ty) in proc.proc_args.iter().flatten() {
+                        self.current_scope_insert_simple(ident.name, *ty);
                     }
 
                     self.check_return_type(proc.return_type);
@@ -167,22 +167,22 @@ impl TypeChecker {
 
     fn check_variable(&mut self, var: &mut Variable) {
         let var_type = var.ty;
-        for (name, expr) in zip(&var.names, &mut var.values) {
+        for (ident, expr) in zip(&var.names, &mut var.values) {
             self.check_expression(expr);
             let value_type = expr.get_type();
             if value_type != var_type {
                 self.collect_error(TypeErrorType::TypeMismatchDecl, None);
             }
 
-            self.current_scope_insert_simple(*name, value_type);
+            self.current_scope_insert_simple(ident.name, value_type);
         }
     }
 
     fn check_expression(&mut self, expr: &mut Expression) {
         let ty = &mut expr.ty;
         match &mut expr.kind {
-            ExpressionKind::Variable(name) => {
-                *ty = Some(self.find_simple_type(name));
+            ExpressionKind::Variable(ident) => {
+                *ty = Some(self.find_simple_type(&ident.name));
             }
 
             ExpressionKind::UnaryOperation { operator, value } => {
@@ -226,7 +226,7 @@ impl TypeChecker {
                 proc_name,
                 proc_args,
             } => {
-                if proc_name.as_str() == "print" {
+                if proc_name.name.as_str() == "print" {
                     *ty = Some(Ty::VOID);
                     let arg = proc_args.as_mut().unwrap().first_mut().unwrap();
                     self.check_expression(arg);
@@ -235,8 +235,8 @@ impl TypeChecker {
                         self.collect_error(TypeErrorType::TypeMismatchProcArgument, None);
                     }
                 } else {
-                    let Some(proc_type) = self.find_proc_type(proc_name) else {
-                        self.collect_error(TypeErrorType::ProcCallOnNonFn, Some(expr.span));
+                    let Some(proc_type) = self.find_proc_type(&proc_name.name) else {
+                        self.collect_error(TypeErrorType::ProcCallOnNonFn, Some(proc_name.span));
                         return;
                     };
 
