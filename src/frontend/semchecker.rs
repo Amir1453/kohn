@@ -1,19 +1,22 @@
 use std::collections::HashSet;
 
 use crate::Symbol;
+use crate::ctxt::KohnCtxt;
 use crate::frontend::ast::*;
 use crate::span::Span;
 use crate::structs::{ErrorAggregate, Stack};
 
-pub struct SemChecker {
+pub struct SemChecker<'kcx> {
+    kcx: KohnCtxt<'kcx>,
     scopes: Stack<HashSet<Symbol>>,
     errors: ErrorAggregate<SyntaxErrorType>,
     loop_depth: usize,
 }
 
-impl SemChecker {
-    const fn new() -> Self {
+impl<'kcx> SemChecker<'kcx> {
+    const fn new(kcx: KohnCtxt<'kcx>) -> Self {
         Self {
+            kcx,
             scopes: Stack::new(),
             errors: ErrorAggregate::new(),
             loop_depth: 0,
@@ -21,13 +24,10 @@ impl SemChecker {
     }
 
     pub fn check(
+        kcx: KohnCtxt<'kcx>,
         program: &Program,
-        global_decls: HashSet<Symbol>,
     ) -> Result<(), ErrorAggregate<SyntaxErrorType>> {
-        let mut sc = SemChecker::new();
-        sc.scopes.push(global_decls);
-        sc.current_scope_insert(Symbol::intern("print"));
-
+        let mut sc = Self::new(kcx);
         sc.check_program(program);
         sc.errors.resolve()
     }
@@ -84,16 +84,8 @@ impl SemChecker {
                 }
 
                 if let ExpressionKind::Variable(ident) = target.kind
-                    && self
-                        .scopes
-                        .iter()
-                        .next()
-                        .is_some_and(|scope| scope.contains(&ident.name))
-                    && !self
-                        .scopes
-                        .iter()
-                        .skip(1)
-                        .any(|scope| scope.contains(&ident.name))
+                    && !self.is_local(ident.name)
+                    && self.kcx.defs().const_ty(ident.name).is_some()
                 {
                     self.collect_error(SyntaxErrorType::AssignmentToConst, Some(ident.span));
                 }
@@ -171,7 +163,9 @@ impl SemChecker {
                 proc_args,
                 ..
             } => {
-                self.check_declared(proc_name);
+                if proc_name.name != Symbol::intern("print") {
+                    self.check_declared(proc_name);
+                }
 
                 if let Some(args) = proc_args {
                     for expr in args {
@@ -199,7 +193,7 @@ impl SemChecker {
     }
 
     fn check_declared(&mut self, ident: &Ident) {
-        if !self.any_scope_contains(&ident.name) {
+        if !self.is_local(ident.name) && !self.kcx.defs().contains(ident.name) {
             self.collect_error(SyntaxErrorType::MissingVariable, Some(ident.span));
         }
     }
@@ -216,13 +210,8 @@ impl SemChecker {
         }
     }
 
-    pub fn any_scope_contains(&self, name: &Symbol) -> bool {
-        for s in self.scopes.iter().rev() {
-            if s.contains(name) {
-                return true;
-            }
-        }
-        false
+    fn is_local(&self, name: Symbol) -> bool {
+        self.scopes.iter().rev().any(|scope| scope.contains(&name))
     }
 
     // Error helper

@@ -2,10 +2,7 @@ use std::hash::BuildHasher;
 
 use hashbrown::HashTable;
 use hashbrown::hash_table::Entry;
-use thin_vec::ThinVec;
 use typed_index_collections::TiVec as IndexVec;
-
-use crate::Symbol;
 
 pub type Promise<T> = Option<T>;
 
@@ -222,22 +219,4 @@ impl TypeInterner {
             }
         }
     }
-}
-
-/// TODO Get rid of this shit, put it in Ty.
-/// We have a proper way of representing advanced types now.
-/// This is machinery of the past.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct ProcType {
-    pub args_type: Option<ThinVec<(Symbol, Ty)>>,
-    pub return_type: Option<Ty>,
-}
-
-/// TODO Get rid of this shit, put it in Ty.
-/// We have a proper way of representing advanced types now.
-/// This is machinery of the past.
-#[derive(Clone)]
-pub enum SemanticType {
-    SimpleType(Ty),
-    ProcType(ProcType),
 }

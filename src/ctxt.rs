@@ -1,4 +1,7 @@
 use crate::diag::DiagCtxt;
+use crate::frontend::ast;
+use crate::frontend::definitions::{Consts, DuplicateDefinition, GlobalDefs};
+use crate::structs::FreezeLock;
 
 /// The compilation context, currently WIP
 ///
@@ -26,15 +29,44 @@ use crate::diag::DiagCtxt;
 /// across different threads.
 ///
 /// TLDR: I am not sure how to structure this, with time it will be more natural.
+///
+/// Another problematic thing for example is [`GlobalDefs`]. It only needs to be constructed once,
+/// after which it can be immutable, however that is not easy to show in a struct like this. We
+/// could generate the defs outside, and then move them in to the ctxt, but then you would have to
+/// do this for 10 other different structs, you could wrap them in RefCell, but then the access is
+/// going to be annoying.
+///
+/// What rustc uses instead is FreezeLock, which until you freeze it, will give out RefCell
+/// references, and after freezing it will instead use shared references. This type of logic is
+/// useful in the case of defs, which only needs to be mutable up to some point I, after which it
+/// can be immutable and we do not care.
 pub struct GlobalCtxt {
     diag: DiagCtxt,
+    defs: FreezeLock<GlobalDefs>,
+    consts: FreezeLock<Consts>,
 }
 
 impl GlobalCtxt {
-    pub const fn new() -> Self {
+    #[must_use]
+    #[inline(always)]
+    pub fn new() -> Self {
         Self {
             diag: DiagCtxt::new(),
+            defs: FreezeLock::new(GlobalDefs::new()),
+            consts: FreezeLock::new(Consts::new()),
         }
+    }
+
+    /// Collect definitions and constant values before either table is frozen.
+    pub fn collect_globals(&self, program: &ast::Program) -> Result<(), DuplicateDefinition> {
+        let mut defs = self.defs.write();
+        defs.walk_program(program)?;
+        self.consts.write().walk_program(program, &defs);
+        Ok(())
+    }
+
+    pub fn kcx(&self) -> KohnCtxt<'_> {
+        KohnCtxt { gcx: self }
     }
 }
 
@@ -49,5 +81,17 @@ impl<'kcx> std::ops::Deref for KohnCtxt<'kcx> {
     #[inline(always)]
     fn deref(&self) -> &Self::Target {
         &self.gcx
+    }
+}
+
+impl<'kcx> KohnCtxt<'kcx> {
+    #[inline]
+    pub fn defs(self) -> &'kcx GlobalDefs {
+        self.gcx.defs.freeze()
+    }
+
+    #[inline]
+    pub fn consts(self) -> &'kcx Consts {
+        self.gcx.consts.freeze()
     }
 }

@@ -1,10 +1,8 @@
-use std::ops::Index;
-
 use hashbrown::{HashMap, hash_map::Entry};
 use thin_vec::ThinVec;
 use typed_index_collections::TiVec as IndexVec;
 
-use crate::frontend::ast::{self, Ident};
+use crate::frontend::ast::{self, ExpressionKind, Ident};
 use crate::span::Span;
 use crate::symbol::Symbol;
 use crate::types::Ty;
@@ -24,6 +22,7 @@ impl GlobalDefs {
         Self::default()
     }
 
+    /// Walk through the AST to collect variable and function declarations.
     pub fn walk_program(&mut self, program: &ast::Program) -> Result<(), DuplicateDefinition> {
         for decl in &program.0 {
             let def = match decl {
@@ -64,6 +63,32 @@ impl GlobalDefs {
     }
 
     #[inline]
+    pub fn lookup(&self, name: Symbol) -> Option<&GlobalDef> {
+        self.resolve(name).map(|id| &self.defs[id])
+    }
+
+    #[inline]
+    pub fn contains(&self, name: Symbol) -> bool {
+        self.names.contains_key(&name)
+    }
+
+    pub fn const_ty(&self, name: Symbol) -> Option<Ty> {
+        match self.lookup(name)?.kind {
+            GlobalDefKind::Const { ty, .. } => Some(ty),
+            _ => None,
+        }
+    }
+
+    pub fn fn_sig(&self, name: Symbol) -> Option<(&[TypedBinding], Ty)> {
+        match &self.lookup(name)?.kind {
+            GlobalDefKind::Fn {
+                params, return_ty, ..
+            } => Some((params, *return_ty)),
+            _ => None,
+        }
+    }
+
+    #[inline]
     pub fn len(&self) -> usize {
         self.defs.len()
     }
@@ -94,6 +119,7 @@ pub struct GlobalDef {
 }
 
 impl GlobalDef {
+    /// Construct a GlobalDef from a variable.
     pub fn from_variable(var: &ast::Variable) -> Self {
         Self {
             ident: var.ident,
@@ -105,6 +131,7 @@ impl GlobalDef {
         }
     }
 
+    /// Construct a GlobalDef from a function.
     pub fn from_proc(proc: &ast::ProcDecl) -> Self {
         let params = proc
             .proc_args
@@ -166,6 +193,44 @@ pub struct TypedBinding {
     pub ty: Ty,
     /// Span of the type of the parameter.
     pub ty_span: Span,
+}
+
+#[derive(Default)]
+pub struct Consts {
+    map: HashMap<DefId, i64>,
+}
+
+impl Consts {
+    #[inline]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[inline]
+    pub fn get(&self, id: DefId) -> Option<i64> {
+        self.map.get(&id).copied()
+    }
+
+    /// Walk through the AST to collect constant values.
+    pub fn walk_program(&mut self, program: &ast::Program, defs: &GlobalDefs) {
+        for decl in &program.0 {
+            let ast::Declaration::Variable(var) = decl else {
+                continue;
+            };
+
+            let Some(def) = defs.resolve(var.ident.name) else {
+                continue;
+            };
+
+            let value = match var.value.kind {
+                ExpressionKind::Number(value) => value,
+                ExpressionKind::Bool(value) => value.into(),
+                _ => continue,
+            };
+
+            self.map.insert(def, value);
+        }
+    }
 }
 
 /// Both identifier spans are available for the duplicate definition diagnostic.

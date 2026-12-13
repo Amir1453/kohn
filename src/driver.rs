@@ -1,4 +1,3 @@
-use std::collections::{HashMap, hash_map::Entry};
 use std::path::PathBuf;
 
 use anyhow::bail;
@@ -7,16 +6,15 @@ use crate::Symbol;
 use crate::backend::CodegenBackend;
 use crate::backend::x86;
 use crate::borrowck::{BorrowChecker, NonLexicalChecker};
-use crate::frontend::ast::{Declaration, ExpressionKind, Program};
-use crate::frontend::definitions::GlobalDefs;
+use crate::ctxt::GlobalCtxt;
+use crate::frontend::ast::Program;
 use crate::frontend::parser::ParseCtxt;
-use crate::frontend::{BXParser, Lexer, RetChecker, SemChecker, TypeChecker, definitions};
+use crate::frontend::{BXParser, Lexer, RetChecker, SemChecker, TypeChecker};
 use crate::globals;
 use crate::ir::MM;
 use crate::opt::Optimizer;
 use crate::options::CompilerOptions;
 use crate::span::SourceMap;
-use crate::types::{ProcType, SemanticType};
 
 pub struct Driver {}
 
@@ -48,10 +46,12 @@ impl Driver {
     /// The main compilation pipeline of the compiler, lexing, parsing, semantic checking, type
     /// checking, munching, optimizations, and lowering are all done here.
     fn compile(options: CompilerOptions) -> anyhow::Result<()> {
+        // Generate the global context for the compileur
+        let ctxt = GlobalCtxt::new();
+        let kcx = ctxt.kcx();
+
         // Generate the parser
         let parser = BXParser::new();
-        // Global  definitions table
-        let mut defs = GlobalDefs::new();
 
         // Accumulate compilation unit programs
         let mut cu_programs: Vec<(PathBuf, Program)> = Vec::new();
@@ -64,68 +64,26 @@ impl Driver {
             let parse_ctxt = ParseCtxt::new(file.offset);
             let cu_program = parser.parse(&parse_ctxt, cu_lexer)?;
 
-            defs.walk_program(&cu_program)?;
+            kcx.collect_globals(&cu_program)?;
 
             cu_programs.push((file.path.clone(), cu_program));
         }
 
-        let mut global_decls: HashMap<Symbol, SemanticType> = HashMap::new();
-        let mut constants: HashMap<Symbol, i64> = HashMap::new();
-
-        let mut insert_global_decl = |name: Symbol, ty: SemanticType| match global_decls.entry(name)
-        {
-            Entry::Vacant(entry) => {
-                entry.insert(ty);
-                Ok(())
-            }
-            Entry::Occupied(entry) => {
-                bail!("duplicate global declaration: {}", entry.key())
-            }
-        };
-
-        for (_, cu_program) in &cu_programs {
-            for decl in &cu_program.0 {
-                match decl {
-                    Declaration::Variable(var) => {
-                        let name = var.ident.name;
-                        insert_global_decl(name, SemanticType::SimpleType(var.ty.spanned))?;
-                        let value = match var.value.kind {
-                            ExpressionKind::Number(value) => value,
-                            ExpressionKind::Bool(value) => value.into(),
-                            _ => continue,
-                        };
-                        constants.insert(name, value);
-                    }
-
-                    Declaration::Proc(proc) => {
-                        let ty = SemanticType::ProcType(ProcType {
-                            args_type: proc.proc_args.as_ref().map(|args| {
-                                args.iter()
-                                    .map(|(ident, ty)| (ident.name, ty.spanned))
-                                    .collect()
-                            }),
-                            return_type: proc.return_type.map(|ty| ty.spanned),
-                        });
-                        insert_global_decl(proc.proc_name.name, ty)?
-                    }
-                }
-            }
-        }
-
         // Making sure a main function exists
-        let main_sym = Symbol::intern("main");
-        if !(global_decls.contains_key(&main_sym)
-            && matches!(global_decls.get(&main_sym), Some(SemanticType::ProcType(_))))
-        {
-            bail!("No main() ! Maybe I am a linker ?")
+        let main = Symbol::intern("main");
+        let defs = kcx.defs();
+        match defs.fn_sig(main) {
+            Some(_) => {}
+            None if defs.contains(main) => bail!("Cannot have main as global var, silly"),
+            None => bail!("No main() ! Maybe I am a linker ?"),
         }
 
         for (cu, mut cu_program) in cu_programs.into_iter() {
-            SemChecker::check(&cu_program, global_decls.keys().cloned().collect())?;
-            TypeChecker::check(&mut cu_program, global_decls.clone())?;
+            SemChecker::check(kcx, &cu_program)?;
+            TypeChecker::check(kcx, &mut cu_program)?;
             RetChecker::check(&cu_program)?;
 
-            let mut kirie = MM::munch(cu_program, constants.clone());
+            let mut kirie = MM::munch(kcx, cu_program);
             println!("{}", kirie);
 
             BorrowChecker::<NonLexicalChecker>::check(&kirie);

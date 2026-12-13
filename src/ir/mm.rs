@@ -4,6 +4,7 @@ use thin_vec::ThinVec;
 use typed_index_collections::TiVec as IndexVec;
 
 use crate::Symbol;
+use crate::ctxt::KohnCtxt;
 use crate::frontend::ast::{self, *};
 use crate::ir::BasicBlocks;
 use crate::ir::kirie::{self, *};
@@ -11,12 +12,12 @@ use crate::span::Span;
 use crate::structs::Stack;
 use crate::types::Ty;
 
-pub struct MM {
+pub struct MM<'kcx> {
+    kcx: KohnCtxt<'kcx>,
     kirie: Kirie,
     proc_instructions: InstBlock,
 
     vars: Stack<HashMap<Symbol, Place>>,
-    constants: HashMap<Symbol, i64>,
     scope_locals: Stack<Vec<LocalId>>,
     loop_stack: Stack<(Label, Label, usize)>,
 
@@ -24,13 +25,13 @@ pub struct MM {
     label_counter: u32,
 }
 
-impl MM {
-    fn new(constants: HashMap<Symbol, i64>) -> Self {
+impl<'kcx> MM<'kcx> {
+    fn new(kcx: KohnCtxt<'kcx>) -> Self {
         Self {
+            kcx,
             kirie: Kirie::new(),
             proc_instructions: InstBlock::new(),
             vars: Stack::new_with(HashMap::new()),
-            constants,
             scope_locals: Stack::new(),
             loop_stack: Stack::default(),
             locals: IndexVec::new(),
@@ -38,9 +39,8 @@ impl MM {
         }
     }
 
-    pub fn munch(program: Program, constants: HashMap<Symbol, i64>) -> Kirie {
-        let mm = MM::new(constants);
-        mm.munch_program(program)
+    pub fn munch(kcx: KohnCtxt<'kcx>, program: Program) -> Kirie {
+        Self::new(kcx).munch_program(program)
     }
 
     fn munch_program(mut self, program: Program) -> Kirie {
@@ -107,9 +107,17 @@ impl MM {
         self.kirie
     }
 
+    fn const_value(&self, name: Symbol) -> i64 {
+        self.kcx
+            .defs()
+            .resolve(name)
+            .and_then(|id| self.kcx.consts().get(id))
+            .expect("checked global constant must have a value")
+    }
+
     fn munch_const(&mut self, var: Variable) {
         let name = var.ident.name;
-        let value = self.constants[&name];
+        let value = self.const_value(name);
         self.kirie.push(kirie::Declaration {
             kind: DeclKind::Const(ConstDecl::new(name, value)),
             span: var.span,
@@ -609,7 +617,7 @@ impl MM {
             },
             None => InstKind::Const {
                 destination,
-                constant: self.constants[&name],
+                constant: self.const_value(name),
             },
         };
         self.emit(kind);

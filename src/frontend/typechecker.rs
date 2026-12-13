@@ -1,20 +1,24 @@
 use std::collections::HashMap;
 
 use crate::Symbol;
+use crate::ctxt::KohnCtxt;
 use crate::frontend::ast::*;
+use crate::frontend::definitions::TypedBinding;
 use crate::span::{Span, Spanned};
 use crate::structs::{ErrorAggregate, Stack};
-use crate::types::{ProcType, SemanticType, Ty, TyKind};
+use crate::types::{Ty, TyKind};
 
-pub struct TypeChecker {
-    scopes: Stack<HashMap<Symbol, SemanticType>>,
+pub struct TypeChecker<'kcx> {
+    kcx: KohnCtxt<'kcx>,
+    scopes: Stack<HashMap<Symbol, Ty>>,
     current_return_type: Option<Spanned<Ty>>,
     errors: ErrorAggregate<TypeErrorType>,
 }
 
-impl TypeChecker {
-    fn new() -> Self {
+impl<'kcx> TypeChecker<'kcx> {
+    fn new(kcx: KohnCtxt<'kcx>) -> Self {
         Self {
+            kcx,
             scopes: Stack::new(),
             current_return_type: None,
             errors: ErrorAggregate::new(),
@@ -22,11 +26,10 @@ impl TypeChecker {
     }
 
     pub fn check(
+        kcx: KohnCtxt<'kcx>,
         program: &mut Program,
-        global_decls: HashMap<Symbol, SemanticType>,
     ) -> Result<(), ErrorAggregate<TypeErrorType>> {
-        let mut tc = TypeChecker::new();
-        tc.scopes.push(global_decls);
+        let mut tc = Self::new(kcx);
         tc.check_program(program);
         tc.errors.resolve()
     }
@@ -230,26 +233,22 @@ impl TypeChecker {
                         self.collect_error(TypeErrorType::TypeMismatchProcArgument, None);
                     }
                 } else {
-                    let Some(proc_type) = self.find_proc_type(&proc_name.name) else {
+                    let Some((params, return_ty)) = self.find_proc_type(&proc_name.name) else {
                         self.collect_error(TypeErrorType::ProcCallOnNonFn, Some(proc_name.span));
                         return;
                     };
 
-                    *ty = Some(proc_type.return_type.unwrap_or(Ty::VOID));
+                    *ty = Some(return_ty);
 
-                    if let (Some(args), Some(arg_supposed_types)) =
-                        (proc_args, proc_type.args_type.as_ref())
-                    {
-                        for (arg, (_name, expected_ty)) in
-                            args.iter_mut().zip(arg_supposed_types.iter())
-                        {
+                    if let Some(args) = proc_args {
+                        for (arg, param) in args.iter_mut().zip(params) {
                             self.check_expression(arg);
 
                             let arg_type = arg.get_type();
 
-                            let compatible = arg_type == *expected_ty
+                            let compatible = arg_type == param.ty
                                 || matches!(
-                                    (expected_ty.kind(), arg_type.kind()),
+                                    (param.ty.kind(), arg_type.kind()),
                                     (TyKind::Ref(expected), TyKind::MutRef(actual))
                                         if expected == actual
                                 );
@@ -305,31 +304,28 @@ impl TypeChecker {
 
     pub fn current_scope_insert_simple(&mut self, name: Symbol, ty: Ty) {
         if let Some(current) = self.scopes.top_mut() {
-            current.insert(name, SemanticType::SimpleType(ty));
+            current.insert(name, ty);
         }
+    }
+
+    fn local_type(&self, name: Symbol) -> Option<Ty> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(&name).copied())
     }
 
     pub fn find_simple_type(&self, name: &Symbol) -> Ty {
-        for s in self.scopes.iter().rev() {
-            if let Some(t) = s.get(name)
-                && let SemanticType::SimpleType(ty) = t
-            {
-                return *ty;
-            }
-        }
-        Ty::ERROR
+        self.local_type(*name)
+            .or_else(|| self.kcx.defs().const_ty(*name))
+            .unwrap_or(Ty::ERROR)
     }
 
-    pub fn find_proc_type(&self, name: &Symbol) -> Option<ProcType> {
-        for s in self.scopes.iter().rev() {
-            if let Some(t) = s.get(name) {
-                return match t {
-                    SemanticType::ProcType(pt) => Some(pt.clone()),
-                    SemanticType::SimpleType(_) => None,
-                };
-            }
+    pub fn find_proc_type(&self, name: &Symbol) -> Option<(&'kcx [TypedBinding], Ty)> {
+        if self.local_type(*name).is_some() {
+            return None;
         }
-        None
+        self.kcx.defs().fn_sig(*name)
     }
 
     // Error helper
