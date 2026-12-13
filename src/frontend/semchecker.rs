@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::iter::zip;
 
 use crate::Symbol;
 use crate::frontend::ast::*;
@@ -61,9 +60,7 @@ impl SemChecker {
     }
 
     fn check_global_variable(&mut self, var: &Variable) {
-        for expr in &var.values {
-            self.check_is_constant_expression(expr);
-        }
+        self.check_is_constant_expression(&var.value);
     }
 
     fn check_statement(&mut self, stmt: &Statement) {
@@ -146,10 +143,8 @@ impl SemChecker {
     }
 
     fn check_variable(&mut self, var: &Variable) {
-        for (ident, expr) in zip(&var.names, &var.values) {
-            self.check_expression(expr);
-            self.check_non_declared(ident);
-        }
+        self.check_expression(&var.value);
+        self.check_non_declared(&var.ident);
     }
 
     fn check_expression(&mut self, expr: &Expression) {

@@ -1,0 +1,4 @@
+// Each local variable needs its own declaration.
+def main() {
+  var x = 42, y = 32 : int;
+}

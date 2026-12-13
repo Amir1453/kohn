@@ -99,12 +99,8 @@ Ident: ast::Ident = {
 }
 
 VarDecl: ast::Variable = {
-  <start:@L> "VAR" <name:Ident> "=" <value:Expression> <name_value_pair:Star<("," <Ident> "=" <Expression>)>> ":" <ty:SpannedType> ";" <end:@R> => {
-    let (mut names, mut values): (ThinVec<ast::Ident>, ThinVec<Box<ast::Expression>>) = name_value_pair.into_iter().unzip();
-    names.insert(0, name);
-    values.insert(0, value);
-    ast::Variable {names, values, ty, span: ctx.span(start, end)}
-  }
+  <start:@L> "VAR" <ident:Ident> "=" <value:Expression> ":" <ty:SpannedType> ";" <end:@R> =>
+    ast::Variable { ident, value, ty, span: ctx.span(start, end) },
 }
 
 ProcDecl: ast::Declaration = {

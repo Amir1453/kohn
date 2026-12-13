@@ -1,5 +1,6 @@
-// repeated variable in same local scope (in same varinit block)
+// redeclaration in the same scope using the previous value
 
 def main() {
-  var x = 42, x = 42 : int;
+  var x = 42 : int;
+  var x = x + 1 : int;
 }

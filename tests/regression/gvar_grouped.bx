@@ -1,0 +1,4 @@
+// Each global variable needs its own declaration.
+var x = 42, y = 32 : int;
+
+def main() {}

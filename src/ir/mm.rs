@@ -108,13 +108,12 @@ impl MM {
     }
 
     fn munch_const(&mut self, var: Variable) {
-        for Ident { name, .. } in var.names {
-            let value = self.constants[&name];
-            self.kirie.push(kirie::Declaration {
-                kind: DeclKind::Const(ConstDecl::new(name, value)),
-                span: var.span,
-            });
-        }
+        let name = var.ident.name;
+        let value = self.constants[&name];
+        self.kirie.push(kirie::Declaration {
+            kind: DeclKind::Const(ConstDecl::new(name, value)),
+            span: var.span,
+        });
     }
 
     fn munch_block(&mut self, block: Block) {
@@ -233,13 +232,10 @@ impl MM {
     }
 
     fn munch_variable(&mut self, var: Variable) {
-        for (ident, value_expr) in var.names.into_iter().zip(var.values) {
-            let local = self.fresh_local(var.ty.spanned, Some(ident));
-            self.storage_live(local);
-            let place = Place::Local(local);
-            self.munch_expression_into(*value_expr, local);
-            self.current_vars_insert(ident.name, place);
-        }
+        let local = self.fresh_local(var.ty.spanned, Some(var.ident));
+        self.storage_live(local);
+        self.munch_expression_into(*var.value, local);
+        self.current_vars_insert(var.ident.name, Place::Local(local));
     }
 
     /// Return the storage denoted by an expression, without loading its value.

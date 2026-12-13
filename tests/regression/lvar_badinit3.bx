@@ -1,5 +1,6 @@
 // circular initializer (figure-eight)
 
 def main() {
-  var x = y, y = x : int;
+  var x = y : int;
+  var y = x : int;
 }

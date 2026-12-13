@@ -18,8 +18,8 @@ pub enum Declaration {
 }
 
 pub struct Variable {
-    pub names: ThinVec<Ident>,
-    pub values: ThinVec<Box<Expression>>,
+    pub ident: Ident,
+    pub value: Box<Expression>,
     pub ty: Spanned<Ty>,
     pub span: Span,
 }

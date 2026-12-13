@@ -8,8 +8,9 @@ use crate::backend::CodegenBackend;
 use crate::backend::x86;
 use crate::borrowck::{BorrowChecker, NonLexicalChecker};
 use crate::frontend::ast::{Declaration, ExpressionKind, Program};
+use crate::frontend::definitions::GlobalDefs;
 use crate::frontend::parser::ParseCtxt;
-use crate::frontend::{BXParser, Lexer, RetChecker, SemChecker, TypeChecker};
+use crate::frontend::{BXParser, Lexer, RetChecker, SemChecker, TypeChecker, definitions};
 use crate::globals;
 use crate::ir::MM;
 use crate::opt::Optimizer;
@@ -49,6 +50,8 @@ impl Driver {
     fn compile(options: CompilerOptions) -> anyhow::Result<()> {
         // Generate the parser
         let parser = BXParser::new();
+        // Global  definitions table
+        let mut defs = GlobalDefs::new();
 
         // Accumulate compilation unit programs
         let mut cu_programs: Vec<(PathBuf, Program)> = Vec::new();
@@ -60,6 +63,8 @@ impl Driver {
 
             let parse_ctxt = ParseCtxt::new(file.offset);
             let cu_program = parser.parse(&parse_ctxt, cu_lexer)?;
+
+            defs.walk_program(&cu_program)?;
 
             cu_programs.push((file.path.clone(), cu_program));
         }
@@ -81,21 +86,15 @@ impl Driver {
         for (_, cu_program) in &cu_programs {
             for decl in &cu_program.0 {
                 match decl {
-                    Declaration::Variable(variable) => {
-                        let var = variable.as_ref();
-
-                        for (ident, value) in var.names.iter().zip(&var.values) {
-                            insert_global_decl(
-                                ident.name,
-                                SemanticType::SimpleType(var.ty.spanned),
-                            )?;
-                            let value = match value.kind {
-                                ExpressionKind::Number(value) => value,
-                                ExpressionKind::Bool(value) => value.into(),
-                                _ => continue,
-                            };
-                            constants.insert(ident.name, value);
-                        }
+                    Declaration::Variable(var) => {
+                        let name = var.ident.name;
+                        insert_global_decl(name, SemanticType::SimpleType(var.ty.spanned))?;
+                        let value = match var.value.kind {
+                            ExpressionKind::Number(value) => value,
+                            ExpressionKind::Bool(value) => value.into(),
+                            _ => continue,
+                        };
+                        constants.insert(name, value);
                     }
 
                     Declaration::Proc(proc) => {

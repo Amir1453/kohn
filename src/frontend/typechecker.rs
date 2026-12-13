@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::iter::zip;
 
 use crate::Symbol;
 use crate::frontend::ast::*;
@@ -56,15 +55,9 @@ impl TypeChecker {
         }
     }
 
-    fn check_global_variable(&mut self, var: &mut Variable) {
-        let var_type = var.ty;
-        for (_, expr) in zip(&var.names, &mut var.values) {
-            let value_type = expr.get_type();
-            if value_type != var_type.spanned {
-                self.collect_error(TypeErrorType::TypeMismatchGlobalDecl, Some(var_type.span));
-            }
-
-            // self.current_scope_insert_simple(name.clone(), value_type);
+    fn check_global_variable(&mut self, var: &Variable) {
+        if var.value.get_type() != var.ty.spanned {
+            self.collect_error(TypeErrorType::TypeMismatchGlobalDecl, Some(var.ty.span));
         }
     }
 
@@ -171,16 +164,13 @@ impl TypeChecker {
     }
 
     fn check_variable(&mut self, var: &mut Variable) {
-        let var_type = var.ty;
-        for (ident, expr) in zip(&var.names, &mut var.values) {
-            self.check_expression(expr);
-            let value_type = expr.get_type();
-            if value_type != var_type.spanned {
-                self.collect_error(TypeErrorType::TypeMismatchDecl, Some(var_type.span));
-            }
-
-            self.current_scope_insert_simple(ident.name, value_type);
+        self.check_expression(&mut var.value);
+        let value_type = var.value.get_type();
+        if value_type != var.ty.spanned {
+            self.collect_error(TypeErrorType::TypeMismatchDecl, Some(var.ty.span));
         }
+
+        self.current_scope_insert_simple(var.ident.name, value_type);
     }
 
     fn check_expression(&mut self, expr: &mut Expression) {
