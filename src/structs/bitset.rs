@@ -72,7 +72,7 @@ impl<T: Into<usize>> BitSet<T> {
     }
 
     /// Iterates over the set's typed indices in ascending order.
-    pub fn iter(&self) -> impl Iterator<Item = T> 
+    pub fn iter(&self) -> impl Iterator<Item = T>
     where
         T: From<usize>,
     {

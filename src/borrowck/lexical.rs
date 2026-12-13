@@ -7,4 +7,3 @@ impl LexicalTaxman {
 
     pub fn check(kirie: crate::ir::Kirie) {}
 }
-
