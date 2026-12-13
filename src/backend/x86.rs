@@ -19,6 +19,7 @@ impl CodegenBackend for Asm {
     fn lower(kirie: Kirie) -> anyhow::Result<String> {
         let mut asm = Asm::new();
         asm.lower_kirie(kirie);
+        asm.emit(".section .note.GNU-stack,\"\",@progbits");
 
         let mut asmuk = asm.asm.join("\n");
         asmuk.push('\n');
@@ -116,7 +117,13 @@ impl Asm {
                 constant,
             } => {
                 let dst = self.local_for(destination);
-                self.emit(format!("\tmovq\t${}, {}", constant, dst));
+                // A memory destination only accepts a sign-extended 32-bit immediate.
+                if i32::try_from(constant).is_ok() {
+                    self.emit(format!("\tmovq\t${constant}, {dst}"));
+                } else {
+                    self.emit(format!("\tmovabsq\t${constant}, %r11"));
+                    self.emit(format!("\tmovq\t%r11, {dst}"));
+                }
             }
 
             InstKind::Copi {
@@ -337,6 +344,9 @@ impl Asm {
                 if let Some(t) = opt {
                     let src = self.local_for(t);
                     self.emit(format!("\tmovq\t{}, %rax", src));
+                } else {
+                    // A void main must return success to the C runtime.
+                    self.emit("\txorl\t%eax, %eax");
                 }
                 // emit an actual return here; TAC's shared epilogue (label + ret) will be emitted where present
                 self.emit("\tmovq\t%rbp, %rsp");

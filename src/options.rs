@@ -55,6 +55,8 @@ pub struct CompilerOptions {
     #[allow(dead_code)]
     pub cfg_instrumentation_options: Vec<CFGInstrumentationOptions>,
     pub out_path: PathBuf,
+    /// Assembly to keep when linking an executable. Tests can request assembly alone.
+    pub asm_path: Option<PathBuf>,
 }
 
 impl CompilerOptions {
@@ -107,10 +109,10 @@ impl CompilerOptions {
             errors.add_error(EmptyInput);
         }
 
-        let out_path = match out_path {
-            Some(path) => path,
+        let (asm_path, out_path) = match out_path {
+            Some(path) => (path.with_added_extension("s"), path),
             None => match env::current_dir() {
-                Ok(dir) => dir.join("a.out"),
+                Ok(dir) => (dir.join("a.s"), dir.join("a.out")),
                 Err(err) => {
                     errors.add_error(CurrentDir(err.to_string()));
                     return Err(errors);
@@ -125,6 +127,7 @@ impl CompilerOptions {
             warning_options,
             cfg_instrumentation_options,
             out_path,
+            asm_path: Some(asm_path),
         })
     }
 
@@ -134,6 +137,7 @@ impl CompilerOptions {
             warning_options: Vec::new(),
             cfg_instrumentation_options: Vec::new(),
             out_path: output.into(),
+            asm_path: None,
         }
     }
 }
