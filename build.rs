@@ -32,6 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn compile_runtime() -> std::io::Result<()> {
     let cc = env::var_os("CC").unwrap_or_else(|| "cc".into());
     let object = Path::new(&*OUT_DIR).join("bxruntime.o");
+
     let status = Command::new(&cc)
         .arg("-c")
         .arg(CARGO_MANIFEST_DIR.join("bxruntime.c"))
@@ -47,26 +48,6 @@ fn compile_runtime() -> std::io::Result<()> {
     }
 
     println!("cargo:rustc-env=BXRUNTIME_OBJECT={}", object.display());
-
-    // Let the build toolchain locate glibc, including on NixOS.
-    for (key, file) in [
-        ("BX_CRT1", "crt1.o"),
-        ("BX_CRTI", "crti.o"),
-        ("BX_CRTN", "crtn.o"),
-        ("BX_DYNAMIC_LINKER", "ld-linux-x86-64.so.2"),
-    ] {
-        let output = Command::new(&cc)
-            .arg(format!("-print-file-name={file}"))
-            .output()?;
-        let path = String::from_utf8_lossy(&output.stdout);
-        let path = path.trim();
-        if !output.status.success() || !Path::new(path).is_file() {
-            return Err(std::io::Error::other(format!(
-                "{cc:?} could not locate {file}"
-            )));
-        }
-        println!("cargo:rustc-env={key}={path}");
-    }
 
     Ok(())
 }

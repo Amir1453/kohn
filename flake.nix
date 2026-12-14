@@ -28,9 +28,6 @@
 
         cargoLock.lockFile = ./Cargo.lock;
 
-        env.KOHNARD_AS = "${pkgs.binutils}/bin/as";
-        env.KOHNARD_LD = "${pkgs.binutils}/bin/ld";
-
         # Keep the compiler usable while the existing test failures are fixed.
         # The full suite is still run by `nix flake check` below.
         doCheck = false;

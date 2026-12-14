@@ -4,7 +4,7 @@ use anyhow::bail;
 
 use crate::Symbol;
 use crate::backend::CodegenBackend;
-use crate::backend::{assemble_and_link, x86};
+use crate::backend::x86;
 use crate::borrowck::{BorrowChecker, NonLexicalChecker};
 use crate::ctxt::GlobalCtxt;
 use crate::frontend::ast::Program;
@@ -94,13 +94,7 @@ impl Driver {
 
         let asm = x86::Asm::lower(kirie)?;
 
-        let options = kcx.options();
-        if let Some(asm_path) = &options.asm_path {
-            std::fs::write(asm_path, asm)?;
-            assemble_and_link(asm_path, &options.out_path)?;
-        } else {
-            std::fs::write(&options.out_path, asm)?;
-        }
+        std::fs::write(&kcx.options().out_path, &asm)?;
 
         Ok(())
     }
