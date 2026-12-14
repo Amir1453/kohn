@@ -43,7 +43,7 @@ use crate::structs::FreezeLock;
 /// useful in the case of defs, which only needs to be mutable up to some point I, after which it
 /// can be immutable and we do not care.
 pub struct GlobalCtxt {
-    diag: DiagCtxt,
+    dcx: DiagCtxt,
     defs: FreezeLock<GlobalDefs>,
     consts: FreezeLock<Consts>,
     source_map: SourceMap,
@@ -55,7 +55,7 @@ impl GlobalCtxt {
     #[inline(always)]
     pub fn new(options: CompilerOptions) -> anyhow::Result<Self> {
         Ok(Self {
-            diag: DiagCtxt::new(),
+            dcx: DiagCtxt::new(),
             defs: FreezeLock::new(GlobalDefs::new()),
             consts: FreezeLock::new(Consts::new()),
             source_map: SourceMap::new(&options.compilation_units)?,
@@ -91,6 +91,11 @@ impl<'kcx> std::ops::Deref for KohnCtxt<'kcx> {
 }
 
 impl<'kcx> KohnCtxt<'kcx> {
+    #[inline]
+    pub fn dcx(self) -> &'kcx DiagCtxt {
+        &self.gcx.dcx
+    }
+
     #[inline]
     pub fn defs(self) -> &'kcx GlobalDefs {
         self.gcx.defs.freeze()

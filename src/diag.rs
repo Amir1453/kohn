@@ -1,3 +1,10 @@
+use crate::span::SourceMap;
+
+pub enum CompilationStatus {
+    Continue,
+    Abort,
+}
+
 pub struct DiagCtxt {
     diags: Vec<Diagnostic>,
 }
@@ -34,4 +41,18 @@ pub struct Diagnostic {
 pub enum DiagLevel {
     Warning,
     Error,
+}
+
+pub struct Renderer<'a> {
+    source_map: &'a SourceMap,
+}
+
+impl Renderer<'_> {
+    pub fn render(
+        &self,
+        diagnostic: &Diagnostic,
+        output: &mut impl std::fmt::Write,
+    ) -> std::io::Result<()> {
+        todo!()
+    }
 }
