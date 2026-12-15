@@ -179,7 +179,7 @@ impl InstUseDef {
 
             Return(local) => Self {
                 uses: [local, None],
-                ..InstUseDef::EMPTY
+                ..Self::EMPTY
             },
 
             Jump(_) | Nop => Self::EMPTY,

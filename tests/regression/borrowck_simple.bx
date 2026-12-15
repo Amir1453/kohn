@@ -1,0 +1,7 @@
+// Borrow checking must reject.
+def main() {
+  var x = 1 : int;
+  var r = &mut x : &mut int;
+  x = 2;
+  print(*r);
+}

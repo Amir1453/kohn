@@ -71,7 +71,7 @@ impl BasicBlocks {
                 label_to_leader.insert(label, instr_idx);
             }
 
-            next_is_leader = instr.is_terminator();
+            next_is_leader = instr.kind.is_terminator();
         }
 
         // Maps leaders to BlockIdx.
@@ -230,6 +230,17 @@ impl BasicBlocks {
         self.blocks.push(BasicBlock::new());
         idx
     }
+
+    pub fn span_at(&self, at: Location) -> Span {
+        let block = &self.blocks[at.block_idx];
+
+        if at.inst_idx == block.instructions.next_key() {
+            // TODO Dummy span here, sorry I cant
+            Span::dummy_span()
+        } else {
+            block.instructions[at.inst_idx].span
+        }
+    }
 }
 
 impl petgraph::visit::GraphBase for BasicBlocks {
@@ -262,6 +273,7 @@ impl petgraph::visit::Visitable for BasicBlocks {
 }
 
 /// Represents a location in BasicBlocks.
+/// TODO Add indexing to BasicBlocks from Location.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Location {
     /// Which block we are in.

@@ -16,6 +16,13 @@ macro_rules! index_type {
                 let stored = value.checked_add(1).expect("Index overflow");
                 Self(::std::num::NonZeroU32::new(stored).unwrap())
             }
+
+            #[must_use]
+            #[inline]
+            pub const fn decr(self) -> Self {
+                let stored = self.0.get().checked_sub(1).expect("Index underflow");
+                Self(::std::num::NonZeroU32::new(stored).expect("Index underflow"))
+            }
         }
 
         impl ::std::convert::From<u32> for $name {

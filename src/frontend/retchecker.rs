@@ -1,11 +1,18 @@
 use compact_str::CompactString;
 
+use crate::ctxt::KohnCtxt;
 use crate::frontend::ast::{Block, Program, Statement, StatementKind};
 use crate::structs::ErrorAggregate;
 
-pub struct RetChecker {}
+pub struct RetChecker<'ctx> {
+    kcx: KohnCtxt<'ctx>,
+}
 
-impl RetChecker {
+impl<'kcx> RetChecker<'kcx> {
+    const fn new(kcx: KohnCtxt<'kcx>) -> Self {
+        Self { kcx }
+    }
+
     pub fn check(program: &Program) -> Result<(), ErrorAggregate<NoReturnError>> {
         let mut errors = ErrorAggregate::<NoReturnError>::new();
 

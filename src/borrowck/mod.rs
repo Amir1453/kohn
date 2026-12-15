@@ -1,33 +1,50 @@
 mod lexical;
 mod nll;
 
-pub use nll::NonLexicalChecker;
+pub use lexical::LexicalTaxman;
+pub use nll::NonLexicalLifetimes;
 
-use std::marker::PhantomData;
-
+use crate::ctxt::KohnCtxt;
 use crate::ir::kirie;
 
 /// Common interface for borrow checking.
 pub trait EnforceBorrow {
+    type Input;
+
     /// Checks the function declaration for any borrow checking failures.
-    fn borrow_ck(function: &crate::ir::kirie::FnDecl);
+    fn borrow_ck(kcx: KohnCtxt, input: &Self::Input);
 }
 
-/// Performs borrow checking on [`Kirie`] based on the type of borrow checking
-/// that the generic T enforces.
-pub struct BorrowChecker<T: EnforceBorrow> {
-    /// Stop Rust from complaining about not using T.
-    phantom_data: PhantomData<T>,
+/// The kinda of access that was performed.
+#[derive(Copy, Clone)]
+enum AccessKind {
+    Read,
+    Write,
+    Borrow(kirie::BorrowKind),
+    StorageDead,
 }
 
-impl<T: EnforceBorrow> BorrowChecker<T> {
-    /// Checks each function declaration in Kirie for borrow failures.
-    pub fn check(kirie: &crate::ir::Kirie) {
-        for declaration in &kirie.0 {
-            match &declaration.kind {
-                kirie::DeclKind::Fn(fn_decl) => T::borrow_ck(fn_decl),
-                kirie::DeclKind::Const(_) => {}
-            }
+impl AccessKind {
+    fn conflicts_with(self, kind: kirie::BorrowKind) -> bool {
+        matches!(
+            self,
+            Self::Write | Self::StorageDead | Self::Borrow(kirie::BorrowKind::Mutable)
+        ) || kind == kirie::BorrowKind::Mutable
+    }
+
+    #[inline(always)]
+    const fn is_exclusive(self) -> bool {
+        matches!(self, Self::Write | Self::Borrow(kirie::BorrowKind::Mutable))
+    }
+
+    #[inline(always)]
+    const fn description(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Write => "mutate",
+            Self::Borrow(kirie::BorrowKind::Shared) => "immutably borrow",
+            Self::Borrow(kirie::BorrowKind::Mutable) => "mutably borrow",
+            Self::StorageDead => "end the life of",
         }
     }
 }

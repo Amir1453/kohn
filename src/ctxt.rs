@@ -1,3 +1,5 @@
+use std::cell::{Ref, RefCell};
+
 use crate::diag::DiagCtxt;
 use crate::frontend::ast;
 use crate::frontend::definitions::{Consts, DuplicateDefinition, GlobalDefs};
@@ -43,7 +45,8 @@ use crate::structs::FreezeLock;
 /// useful in the case of defs, which only needs to be mutable up to some point I, after which it
 /// can be immutable and we do not care.
 pub struct GlobalCtxt {
-    dcx: DiagCtxt,
+    /// TODO In concurrent mode, RefCell cannot be used.
+    dcx: RefCell<DiagCtxt>,
     defs: FreezeLock<GlobalDefs>,
     consts: FreezeLock<Consts>,
     source_map: SourceMap,
@@ -51,11 +54,10 @@ pub struct GlobalCtxt {
 }
 
 impl GlobalCtxt {
-    #[must_use]
     #[inline(always)]
     pub fn new(options: CompilerOptions) -> anyhow::Result<Self> {
         Ok(Self {
-            dcx: DiagCtxt::new(),
+            dcx: RefCell::new(DiagCtxt::new()),
             defs: FreezeLock::new(GlobalDefs::new()),
             consts: FreezeLock::new(Consts::new()),
             source_map: SourceMap::new(&options.compilation_units)?,
@@ -92,8 +94,18 @@ impl<'kcx> std::ops::Deref for KohnCtxt<'kcx> {
 
 impl<'kcx> KohnCtxt<'kcx> {
     #[inline]
-    pub fn dcx(self) -> &'kcx DiagCtxt {
-        &self.gcx.dcx
+    pub fn diagnostics(self) -> Ref<'kcx, [crate::diag::Diag]> {
+        Ref::map(self.gcx.dcx.borrow(), |dcx| dcx.diagnostics())
+    }
+
+    #[inline]
+    pub fn has_errors(self) -> bool {
+        self.dcx.borrow().has_errors()
+    }
+
+    #[inline]
+    pub fn emit(self, diag: crate::diag::Diag) {
+        self.dcx.borrow_mut().emit(diag);
     }
 
     #[inline]

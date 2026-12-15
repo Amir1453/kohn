@@ -241,6 +241,15 @@ pub enum BorrowKind {
     Shared,
 }
 
+impl BorrowKind {
+    pub const fn description(self) -> &'static str {
+        match self {
+            BorrowKind::Mutable => "mutable",
+            BorrowKind::Shared => "immutable",
+        }
+    }
+}
+
 #[derive(Copy, Clone, Hash, PartialEq)]
 pub enum JumpOpcode {
     JZ,
@@ -367,11 +376,11 @@ impl fmt::Display for FnDecl {
     }
 }
 
-impl Inst {
+impl InstKind {
     pub fn modifies_temp(&self, temp: &LocalId) -> bool {
         use InstKind::*;
 
-        match &self.kind {
+        match &self {
             Const { destination, .. }
             | Copi { destination, .. }
             | Borrow { destination, .. }
@@ -398,9 +407,27 @@ impl Inst {
         use InstKind::*;
 
         matches!(
-            self.kind,
+            self,
             UnconditionalJump(_) | ConditionalJump { .. } | Return(_)
         )
+    }
+
+    /// Returns the source local of an instruction that directly
+    /// transfers a value between locals.
+    pub const fn direct_copy_source(&self) -> Option<LocalId> {
+        match *self {
+            InstKind::Copi { source, .. }
+            | InstKind::Load {
+                source: Place::Local(source),
+                ..
+            }
+            | InstKind::Store {
+                destination: Place::Local(_),
+                source,
+            } => Some(source),
+
+            _ => None,
+        }
     }
 }
 

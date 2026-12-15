@@ -29,6 +29,18 @@ impl Span {
         Self { start: 0, end: 0 }
     }
 
+    #[must_use]
+    #[inline(always)]
+    pub const fn start(&self) -> u32 {
+        self.start
+    }
+
+    #[must_use]
+    #[inline(always)]
+    pub const fn end(&self) -> u32 {
+        self.end
+    }
+
     #[inline]
     pub const fn len(self) -> u32 {
         self.end - self.start
@@ -60,7 +72,7 @@ impl SourceMap {
         let mut file_offset = 0u32;
 
         for cu in compilation_units {
-            let source = std::fs::read_to_string(&cu)?;
+            let source = std::fs::read_to_string(cu)?;
             let src_len = u32::try_from(source.len())?;
 
             let mut line_starts = vec![0];
@@ -88,8 +100,18 @@ impl SourceMap {
         Ok(Self { files })
     }
 
+    pub fn get(&self, idx: FileId) -> &SourceFile {
+        &self.files[idx]
+    }
+
     pub fn files(&self) -> impl Iterator<Item = &SourceFile> {
         self.files.iter()
+    }
+
+    pub fn span_to_file(&self, span: &Span) -> FileId {
+        self.files
+            .partition_point(|file| file.offset <= span.start)
+            .decr()
     }
 }
 

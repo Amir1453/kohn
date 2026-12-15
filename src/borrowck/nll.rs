@@ -2,12 +2,28 @@ use hashbrown::HashMap;
 use petgraph::visit::Bfs;
 use typed_index_collections::TiVec as IndexVec;
 
-use crate::borrowck::EnforceBorrow;
+use crate::borrowck::{AccessKind, EnforceBorrow};
+use crate::ctxt::KohnCtxt;
 use crate::dataflow::CfgLiveness;
 use crate::dataflow::use_def::InstUseDef;
+use crate::diag::Diag;
 use crate::ir::basic_block::{BlockIdx, Location};
 use crate::ir::kirie::{self, BorrowKind, Inst, InstKind, LocalId, Place};
 use crate::structs::BitSet;
+
+pub struct NonLexicalLifetimes;
+
+impl EnforceBorrow for NonLexicalLifetimes {
+    type Input = kirie::Kirie;
+
+    fn borrow_ck(kcx: KohnCtxt, kirie: &Self::Input) {
+        for declaration in &kirie.0 {
+            if let kirie::DeclKind::Fn(function) = &declaration.kind {
+                FunctionChecker::new(kcx, function).check();
+            }
+        }
+    }
+}
 
 crate::index::index_type!(LoanId);
 
@@ -24,6 +40,7 @@ struct Loan {
     issued_at: Location,
 }
 
+#[derive(Default)]
 struct LoanTable {
     /// The indexed vector that stores the Loans.
     loans: IndexVec<LoanId, Loan>,
@@ -34,55 +51,57 @@ struct LoanTable {
 impl LoanTable {
     /// Constructs a new LoanTable from a function declaration.
     fn new(function: &kirie::FnDecl) -> Self {
-        let mut loans = IndexVec::new();
-        let mut loan_at = HashMap::new();
-
+        let mut table = Self::default();
         let cfg = &function.instructions;
+
         if cfg.blocks.is_empty() {
-            return Self { loans, loan_at };
+            return table;
         }
 
-        // We will use Bfs to traverse it.
         let mut bfs = Bfs::new(cfg, BlockIdx::ENTRY);
 
         while let Some(block_idx) = bfs.next(cfg) {
             let block = &cfg.blocks[block_idx];
 
-            // For every instruction that is a borrow, create a loan and populate the table.
-            for (inst_idx, instruction) in block.instructions.iter_enumerated() {
+            for (inst_idx, inst) in block.instructions.iter_enumerated() {
                 let InstKind::Borrow {
                     kind,
                     destination: borrower,
                     source: borrowed_place,
-                } = instruction.kind
+                } = inst.kind
                 else {
                     continue;
                 };
 
-                // Where the loan was issued in.
-                let issued_at = Location {
-                    block_idx,
-                    inst_idx,
-                };
-
-                // Push the loan to the table.
-                let id = loans.push_and_get_key(Loan {
+                table.insert(Loan {
                     kind,
                     borrowed_place,
                     borrower,
-                    issued_at,
+                    issued_at: Location {
+                        block_idx,
+                        inst_idx,
+                    },
                 });
-
-                loan_at.insert(issued_at, id);
             }
         }
 
-        Self { loans, loan_at }
+        table
+    }
+
+    /// Registers a loan and its issuing location.
+    fn insert(&mut self, loan: Loan) {
+        let location = loan.issued_at;
+        let id = self.loans.push_and_get_key(loan);
+
+        self.loan_at.insert(location, id);
     }
 }
 
 /// Checks direct borrows for conflicts while their holders are live.
-pub struct NonLexicalChecker<'f> {
+struct FunctionChecker<'f> {
+    /// The global context.
+    kcx: KohnCtxt<'f>,
+
     /// Reference to the function we will be borrow checking.
     function: &'f kirie::FnDecl,
 
@@ -93,16 +112,10 @@ pub struct NonLexicalChecker<'f> {
     liveness: CfgLiveness,
 }
 
-impl EnforceBorrow for NonLexicalChecker<'_> {
-    fn borrow_ck(function: &crate::ir::kirie::FnDecl) {
-        NonLexicalChecker::new(function).check();
-    }
-}
-
-impl<'f> NonLexicalChecker<'f> {
+impl<'f> FunctionChecker<'f> {
     /// Constructs a new NonLexicalLifetimes borrow checker instance.
     /// This is created per function declaration.
-    fn new(function: &'f kirie::FnDecl) -> Self {
+    fn new(kcx: KohnCtxt<'f>, function: &'f kirie::FnDecl) -> Self {
         let loan_table = LoanTable::new(function);
         let liveness = CfgLiveness::new(function);
 
@@ -110,6 +123,7 @@ impl<'f> NonLexicalChecker<'f> {
             loan_table,
             liveness,
             function,
+            kcx,
         }
     }
 
@@ -136,11 +150,11 @@ impl<'f> NonLexicalChecker<'f> {
         let blocks = &self.function.instructions.blocks;
         let empty = BitSet::new(self.function.locals.len());
 
-        // A holder is any local that currently contains a copy of the reference
-        // created by this particular loan.
+        // For each basic block, stores the locals that may hold the current loan when entering that block.
         let mut holders_in: IndexVec<BlockIdx, BitSet<LocalId>> =
             IndexVec::from(vec![empty; blocks.len()]);
 
+        // Blocks that need to be analysed or revisited because their incoming holder sets have changed.
         let mut worklist = vec![loan.issued_at.block_idx];
 
         while let Some(block_idx) = worklist.pop() {
@@ -160,16 +174,7 @@ impl<'f> NonLexicalChecker<'f> {
                     self.check_access(loan, borrowed, at, &facts);
                 }
 
-                // Check the old value before replacing it with the new one.
-                if at == loan.issued_at {
-                    holders.insert(loan.borrower);
-                } else if let Some(dest) = facts.defs {
-                    if copy_source(inst).is_some_and(|src| holders.contains(src)) {
-                        holders.insert(dest);
-                    } else {
-                        holders.remove(dest);
-                    }
-                }
+                Self::update_holders(loan, at, inst, &facts, &mut holders);
             }
 
             let end = Location {
@@ -188,6 +193,7 @@ impl<'f> NonLexicalChecker<'f> {
             // Revisit a block only when another holder reaches it.
             for successor in block.successors() {
                 let entry = &mut holders_in[successor];
+
                 let mut changed = false;
                 for holder in holders.iter() {
                     if self.liveness.live_in(successor).contains(holder) && !entry.contains(holder)
@@ -196,6 +202,7 @@ impl<'f> NonLexicalChecker<'f> {
                         changed = true;
                     }
                 }
+
                 if changed {
                     worklist.push(successor);
                 }
@@ -203,59 +210,88 @@ impl<'f> NonLexicalChecker<'f> {
         }
     }
 
-    fn check_access(&self, loan: &Loan, borrowed: LocalId, at: Location, facts: &InstUseDef) {
-        use BorrowKind::{Mutable, Shared};
+    /// Updates the holders of a loan after executing an instruction.
+    fn update_holders(
+        loan: &Loan,
+        at: Location,
+        inst: &Inst,
+        facts: &InstUseDef,
+        holders: &mut BitSet<LocalId>,
+    ) {
+        if at == loan.issued_at {
+            holders.insert(loan.borrower);
+            return;
+        }
 
-        // Dereferencing a holder uses the pointer local, so it doesn't count
-        // as a direct read of the borrowed local.
-        let access = if facts.defs == Some(borrowed) {
-            match self.function.instructions.blocks[at.block_idx].instructions[at.inst_idx].kind {
-                InstKind::StorageDead(_) => "end the lifetime of",
-                _ => "write to",
-            }
-        } else if facts.uses.contains(&Some(borrowed)) {
-            let new_borrow = self
-                .loan_table
-                .loan_at
-                .get(&at)
-                .map(|&id| self.loan_table.loans[id].kind);
-            match (loan.kind, new_borrow) {
-                (_, Some(Mutable)) => "mutably borrow",
-                (Mutable, Some(Shared)) => "borrow",
-                (Mutable, None) => "read",
-                (Shared, _) => return,
-            }
-        } else {
+        let Some(destination) = facts.defs else {
             return;
         };
 
+        if inst
+            .kind
+            .direct_copy_source()
+            .is_some_and(|source| holders.contains(source))
+        {
+            holders.insert(destination);
+        } else {
+            holders.remove(destination);
+        }
+    }
+
+    /// Determines how a local is accessed at a given location.
+    fn access_kind(&self, local: LocalId, at: Location, facts: &InstUseDef) -> Option<AccessKind> {
+        if facts.defs == Some(local) {
+            let inst = &self.function.instructions.blocks[at.block_idx].instructions[at.inst_idx];
+
+            return Some(match inst.kind {
+                InstKind::StorageDead(_) => AccessKind::StorageDead,
+                _ => AccessKind::Write,
+            });
+        }
+
+        if facts.uses.contains(&Some(local)) {
+            return Some(
+                self.loan_table
+                    .loan_at
+                    .get(&at)
+                    .map(|&id| AccessKind::Borrow(self.loan_table.loans[id].kind))
+                    .unwrap_or(AccessKind::Read),
+            );
+        }
+
+        None
+    }
+
+    /// Checks whether an access conflicts with an active loan.
+    fn check_access(&self, loan: &Loan, borrowed: LocalId, at: Location, facts: &InstUseDef) {
+        let Some(access) = self.access_kind(borrowed, at, facts) else {
+            return;
+        };
+
+        if !access.conflicts_with(loan.kind) {
+            return;
+        }
+
         let name = self.function.locals[borrowed]
             .ident
-            .map_or_else(|| borrowed.to_string(), |name| name.name.to_string());
-        let point = |loc: Location| format!("{}[{}]", loc.block_idx, usize::from(loc.inst_idx));
+            .map_or_else(|| borrowed.to_string(), |ident| ident.name.to_string());
 
-        panic!(
-            "cannot {access} `{name}` in `{}` at {} while borrowed at {}",
-            self.function.name,
-            point(at),
-            point(loan.issued_at)
+        let error = format!(
+            "cannot {} `{name}` while it is {} borrowed",
+            access.description(),
+            match loan.kind {
+                BorrowKind::Shared => "immutably",
+                BorrowKind::Mutable => "mutably",
+            }
         );
-    }
-}
 
-/// Only direct copies can transfer a reference in the single-level model.
-fn copy_source(inst: &Inst) -> Option<LocalId> {
-    match inst.kind {
-        InstKind::Copi { source, .. }
-        | InstKind::Load {
-            source: Place::Local(source),
-            ..
-        }
-        | InstKind::Store {
-            destination: Place::Local(_),
-            source,
-        } => Some(source),
-
-        _ => None,
+        self.kcx.emit(
+            Diag::error(error)
+                .with_span(self.function.instructions.span_at(at))
+                .with_label(
+                    self.function.instructions.span_at(loan.issued_at),
+                    "original borrow is here",
+                ),
+        );
     }
 }
