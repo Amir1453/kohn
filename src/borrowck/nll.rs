@@ -277,12 +277,9 @@ impl<'f> FunctionChecker<'f> {
             .map_or_else(|| borrowed.to_string(), |ident| ident.name.to_string());
 
         let error = format!(
-            "cannot {} `{name}` while it is {} borrowed",
+            "cannot {} `{name}` while a {} borrow is underway",
             access.description(),
-            match loan.kind {
-                BorrowKind::Shared => "immutably",
-                BorrowKind::Mutable => "mutably",
-            }
+            loan.kind.description(),
         );
 
         self.kcx.emit(
