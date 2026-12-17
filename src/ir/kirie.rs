@@ -11,7 +11,7 @@ use crate::ir::BasicBlocks;
 use crate::span::Span;
 use crate::types::Ty;
 
-/// Kohnard Intermediate Representation Interim Edition
+/// Kohn Intermediate Representation Interim Edition
 /// Represents an entire compilation unit.
 #[derive(Clone)]
 pub struct Kirie(pub Vec<Declaration>);

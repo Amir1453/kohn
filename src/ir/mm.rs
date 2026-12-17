@@ -48,7 +48,7 @@ impl<'kcx> MM<'kcx> {
     }
 
     /// Lowers a Typed Abstract Syntax Tree into Kirie.
-    /// Kirie is the main IR form of Kohnard.
+    /// Kirie is the main IR form of Kohn.
     pub fn munch(kcx: KohnCtxt<'kcx>, program: Program) -> Kirie {
         Self::new(kcx).munch_program(program)
     }

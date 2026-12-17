@@ -1,4 +1,4 @@
-use kohnard::driver::Driver;
+use kohn::driver::Driver;
 
 fn main() -> anyhow::Result<()> {
     Driver::cli()

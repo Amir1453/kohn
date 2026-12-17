@@ -1,5 +1,5 @@
 {
-  description = "kohnard compiler";
+  description = "kohn compiler";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -10,8 +10,8 @@
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
 
-      kohnard = pkgs.rustPlatform.buildRustPackage {
-        pname = "kohnard";
+      kohn = pkgs.rustPlatform.buildRustPackage {
+        pname = "kohn";
         version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
 
         src = pkgs.lib.fileset.toSource {
@@ -34,29 +34,29 @@
         nativeCheckInputs = [ pkgs.gcc ];
 
         postInstall = ''
-          install -Dm644 bxruntime.c "$out/share/kohnard/bxruntime.c"
+          install -Dm644 bxruntime.c "$out/share/kohn/bxruntime.c"
         '';
 
         meta = {
           description = "A simple conlang compiler";
-          mainProgram = "kohnard";
+          mainProgram = "kohn";
           platforms = [ system ];
         };
       };
     in
     {
       packages.${system} = {
-        inherit kohnard;
-        default = kohnard;
+        inherit kohn;
+        default = kohn;
       };
 
       apps.${system}.default = {
         type = "app";
-        program = "${kohnard}/bin/kohnard";
-        meta.description = kohnard.meta.description;
+        program = "${kohn}/bin/kohn";
+        meta.description = kohn.meta.description;
       };
 
-      checks.${system}.default = kohnard.overrideAttrs {
+      checks.${system}.default = kohn.overrideAttrs {
         doCheck = true;
       };
 

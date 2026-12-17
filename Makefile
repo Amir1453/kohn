@@ -4,7 +4,7 @@ all: build
 
 build:
 	cargo build --release
-	cp target/release/kohnard $(EXECUTABLE)
+	cp target/release/kohn $(EXECUTABLE)
 
 clean:
 	cargo clean

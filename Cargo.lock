@@ -246,7 +246,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kohnard"
+name = "kohn"
 version = "0.1.0"
 dependencies = [
  "anyhow",
