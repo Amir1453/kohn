@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use hashbrown::HashMap;
 use thin_vec::ThinVec;
 use typed_index_collections::TiVec as IndexVec;
 
@@ -13,16 +12,25 @@ use crate::structs::Stack;
 use crate::types::Ty;
 
 pub struct MM<'kcx> {
+    /// GlobalCtxt handle.
     kcx: KohnCtxt<'kcx>,
+    /// The IR we are building, that is Kirie.
     kirie: Kirie,
+    /// The current functions instructions.
     proc_instructions: InstBlock,
-
-    vars: Stack<HashMap<Symbol, Place>>,
-    scope_locals: Stack<Vec<LocalId>>,
-    loop_stack: Stack<(Label, Label, usize)>,
-
+    /// The LocalId -> LocalDecl storage.
     locals: IndexVec<LocalId, LocalDecl>,
+    /// We start the label counter at 0, and it keeps growing for the current Kirie.
+    /// However, each function instructions gets transformed into BB (CFG) form,
+    /// where labels start from 0 regardless.
     label_counter: u32,
+    // TODO vars and scope_locals should be combined
+    /// Per scope user variables and compiler temps.
+    vars: Stack<HashMap<Symbol, Place>>,
+    /// Per scope locals. Used for Storage{Live/Dead} instructions.
+    scope_locals: Stack<Vec<LocalId>>,
+    /// When entering a loop, this stack allows for the management of break and continue.
+    loop_stack: Stack<(Label, Label, usize)>,
 }
 
 impl<'kcx> MM<'kcx> {
@@ -33,12 +41,14 @@ impl<'kcx> MM<'kcx> {
             proc_instructions: InstBlock::new(),
             vars: Stack::new_with(HashMap::new()),
             scope_locals: Stack::new(),
-            loop_stack: Stack::default(),
+            loop_stack: Stack::new(),
             locals: IndexVec::new(),
             label_counter: 0,
         }
     }
 
+    /// Lowers a Typed Abstract Syntax Tree into Kirie.
+    /// Kirie is the main IR form of Kohnard.
     pub fn munch(kcx: KohnCtxt<'kcx>, program: Program) -> Kirie {
         Self::new(kcx).munch_program(program)
     }
@@ -49,6 +59,7 @@ impl<'kcx> MM<'kcx> {
         for decl in program.0 {
             match decl {
                 ast::Declaration::Variable(var) => {
+                    // We dont have globals anymore, only consts.
                     self.munch_const(*var);
                 }
 
@@ -62,7 +73,7 @@ impl<'kcx> MM<'kcx> {
                         span,
                     } = *proc;
 
-                    // In Kirie, similar to MIR, LocalId 0 maps to the return value.
+                    // In Kirie, similar to rustc MIR, LocalId 0 maps to the return value.
                     let return_type = return_type.map(|ty| ty.spanned);
                     let ret_temp = self.fresh_local(return_type.unwrap_or(Ty::VOID), None);
 
@@ -104,6 +115,7 @@ impl<'kcx> MM<'kcx> {
                 }
             }
         }
+
         self.kirie
     }
 
@@ -115,6 +127,7 @@ impl<'kcx> MM<'kcx> {
             .expect("checked global constant must have a value")
     }
 
+    // TODO No need to actually store consts in Kirie.
     fn munch_const(&mut self, var: Variable) {
         let name = var.ident.name;
         let value = self.const_value(name);
@@ -124,14 +137,28 @@ impl<'kcx> MM<'kcx> {
         });
     }
 
+    /// Lowers a block of instructions.
+    /// Blocks are scoped, so we enter a new scope when we munch one.
     fn munch_block(&mut self, block: Block) {
+        // What I do is kinda dumb here, preferably vars and scope_locals should be stored in one
+        // struct and pushed/popped together. However many iterations of code lead to this
+        // fragmentation.
+
+        // Push the vars and scope_locals.
         self.vars.push(HashMap::new());
         let depth = self.scope_locals.iter().len();
         self.scope_locals.push(Vec::new());
+
+        // Lower each statement in the block.
         for stmt in block.statements {
             self.munch_statement(stmt);
         }
+
+        // Since blocks are scoped, when going out of scope the locals die.
+        // This is important for borrow checking.
         self.storage_dead(depth);
+
+        // Pop the locals.
         self.scope_locals.pop();
         self.vars.pop();
     }
@@ -146,6 +173,7 @@ impl<'kcx> MM<'kcx> {
 
             StatementKind::Assignment { target, value } => {
                 let destination = self.munch_place(*target, PlaceUse::Assignment);
+
                 match destination {
                     Place::Local(local) => self.munch_expression_into(*value, local),
                     Place::Deref(_) => {
@@ -249,11 +277,13 @@ impl<'kcx> MM<'kcx> {
     /// Return the storage denoted by an expression, without loading its value.
     fn munch_place(&mut self, expr: Expression, usage: PlaceUse) -> Place {
         let ty = expr.get_type();
+
         if let ExpressionKind::Variable(ident) = &expr.kind
             && let Some(place) = self.current_var_get(&ident.name)
         {
             return place;
         }
+
         match expr.kind {
             ExpressionKind::UnaryOperation {
                 operator: ast::UnOp::Deref,
@@ -263,6 +293,7 @@ impl<'kcx> MM<'kcx> {
                 // Capture the pointer before the RHS can change it.
                 PlaceUse::Assignment => Place::Deref(self.munch_expression(*value)),
             },
+
             kind => {
                 // A borrowed rvalue needs its own addressable storage.
                 let local = self.fresh_local(ty, None);
@@ -394,6 +425,7 @@ impl<'kcx> MM<'kcx> {
                         .flatten()
                         .map(|arg| self.munch_expression(*arg))
                         .collect();
+
                     for (i, temp) in args.into_iter().enumerate() {
                         self.emit(Parameter {
                             nth_param: i + 1,
@@ -401,6 +433,10 @@ impl<'kcx> MM<'kcx> {
                         });
                     }
 
+                    // An Idea for polymorphism:
+                    // instead of branching on each Ty:: value, we can build a mapping of Ty ->
+                    // Speciialized function. So when doing a ProcCall, one would use proc_name:
+                    // GenericFunctions::get_spec(proc_name: Symbol, ty: Ty) -> FnSig.
                     if proc_name.name.as_str() == "print" {
                         match first_exp_type {
                             Ty::INT => {
@@ -410,6 +446,7 @@ impl<'kcx> MM<'kcx> {
                                     result: destination,
                                 });
                             }
+
                             Ty::BOOL => {
                                 self.emit(ProcCall {
                                     proc_name: Symbol::intern("__print_bool"),
@@ -511,15 +548,18 @@ impl<'kcx> MM<'kcx> {
                 } else if let Deref = &operator {
                     let source = self.munch_deref_place(*value);
                     let temp = self.fresh_local(Ty::BOOL, None);
+
                     self.emit(Load {
                         destination: temp,
                         source,
                     });
+
                     self.emit(ConditionalJump {
                         opcode: JZ,
                         condition: temp,
                         destination: flabel,
                     });
+
                     self.emit(UnconditionalJump(tlabel));
                 }
             }
@@ -579,6 +619,7 @@ impl<'kcx> MM<'kcx> {
             .rev()
             .flat_map(|scope| scope.iter().rev().copied())
             .collect();
+
         for local in locals {
             self.emit(InstKind::StorageDead(local));
         }
@@ -615,11 +656,13 @@ impl<'kcx> MM<'kcx> {
                 destination,
                 source,
             },
+
             None => InstKind::Const {
                 destination,
                 constant: self.const_value(name),
             },
         };
+
         self.emit(kind);
     }
 

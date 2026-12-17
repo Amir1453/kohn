@@ -79,3 +79,19 @@ impl<T: Into<usize>> BitSet<T> {
         self.bits.ones().map(T::from)
     }
 }
+
+impl<T: Copy + Into<usize>> petgraph::visit::VisitMap<T> for BitSet<T> {
+    fn visit(&mut self, node: T) -> bool {
+        !self.bits.put(node.into())
+    }
+
+    fn is_visited(&self, node: &T) -> bool {
+        self.contains(*node)
+    }
+
+    fn unvisit(&mut self, node: T) -> bool {
+        let visited = self.contains(node);
+        self.remove(node);
+        visited
+    }
+}

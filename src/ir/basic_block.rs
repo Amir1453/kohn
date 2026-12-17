@@ -261,14 +261,18 @@ impl petgraph::visit::IntoNeighbors for &BasicBlocks {
 }
 
 impl petgraph::visit::Visitable for BasicBlocks {
-    type Map = std::collections::HashSet<BlockIdx>;
+    type Map = crate::structs::BitSet<BlockIdx>;
 
     fn visit_map(&self) -> Self::Map {
-        Self::Map::new()
+        Self::Map::new(self.blocks.len())
     }
 
     fn reset_map(&self, map: &mut Self::Map) {
-        map.clear();
+        if map.domain_size() == self.blocks.len() {
+            map.clear();
+        } else {
+            *map = self.visit_map();
+        }
     }
 }
 

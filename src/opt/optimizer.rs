@@ -33,7 +33,7 @@ fn mark_unreachable(bb: &mut BasicBlocks) {
     let unreachable_nodes: Vec<BlockIdx> = bb
         .blocks
         .iter_enumerated()
-        .filter(|(idx, _)| !dfs.discovered.contains(idx))
+        .filter(|(idx, _)| !dfs.discovered.contains(*idx))
         .map(|(idx, _)| idx)
         .collect();
 

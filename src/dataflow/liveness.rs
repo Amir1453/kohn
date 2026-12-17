@@ -98,6 +98,7 @@ impl InstLiveness {
     ) -> Self {
         let cfg = &function.instructions;
 
+        // Construct the LiveIn and LiveOut sets.
         let mut live_in: IndexVec<PointIdx, BitSet<LocalId>> =
             IndexVec::from(vec![
                 BitSet::new(function.locals.len());
@@ -105,35 +106,47 @@ impl InstLiveness {
             ]);
         let mut live_out = live_in.clone();
 
+        // If the blocks are empty, we return empty sets.
         if cfg.blocks.is_empty() {
             return Self { live_in, live_out };
         }
 
         let mut bfs = Bfs::new(cfg, BlockIdx::ENTRY);
         while let Some(block_idx) = bfs.next(cfg) {
+            // Initially, live is the LiveOut of the block's terminator.
+            // The LiveOut set of a Block is the terminator's LiveOut.
             let mut live = blocks.live_out[block_idx].clone();
 
             // The final use-def entry is the terminator, so it is visited first.
+            // Go through the Use Def set of each instruction in the current block in reverse.
             for (inst_idx, facts) in use_def
                 .at_block(block_idx)
                 .instructions
                 .iter_enumerated()
                 .rev()
             {
+                // Current instruction point in the CFG.
                 let point = location_map.point_at(Location {
                     block_idx,
                     inst_idx,
                 });
+
+                // For the terminator, LiveOut(I) = LiveOut(B).
+                // We use the fact that within a block:
+                // LiveOut(I) = LiveIn(next instruction)
                 live_out[point] = live.clone();
 
+                // Live = LiveOut(I) \ Def(I)
                 if let Some(local) = facts.defs {
                     live.remove(local);
                 }
 
+                // Live = Use(I) ∪ (LiveOut(I) \ Def(I))
                 for local in facts.uses.into_iter().flatten() {
                     live.insert(local);
                 }
 
+                // LiveIn(I), which becomes LiveOut of the previous instruction.
                 live_in[point] = live.clone();
             }
         }
@@ -148,40 +161,54 @@ impl BlockLiveness {
     pub fn new(function: &kirie::FnDecl, use_def: &CfgUseDef) -> Self {
         let cfg = &function.instructions;
 
+        // Construct the LiveIn and LiveOut sets.
         let mut live_in: IndexVec<BlockIdx, BitSet<LocalId>> =
             IndexVec::from(vec![BitSet::new(function.locals.len()); cfg.blocks.len()]);
         let mut live_out = live_in.clone();
 
+        // If the blocks are empty, we return empty sets.
         if cfg.blocks.is_empty() {
             return Self { live_in, live_out };
         }
 
-        let mut reachable = BitSet::new(cfg.blocks.len());
-        let mut worklist = Vec::new();
+        // Graph traversal.
+        // TODO this shoul be internalized to BasicBlocks.
         let mut bfs = Bfs::new(cfg, BlockIdx::ENTRY);
 
+        let mut worklist = Vec::new();
+
+        // First BFS traversal to find all reachable blocks.
         while let Some(block_idx) = bfs.next(cfg) {
-            reachable.insert(block_idx);
             worklist.push(block_idx);
         }
 
+        let reachable = bfs.discovered;
         let mut queued = reachable.clone();
+
         while let Some(block_idx) = worklist.pop() {
             queued.remove(block_idx);
 
             let block_live_out = &mut live_out[block_idx];
             block_live_out.clear();
+
+            // Applies the formula:
+            // LiveOut(B) = U_{S successor} LiveIn(S)
             for successor in cfg.blocks[block_idx].successors() {
                 block_live_out.union_with(&live_in[successor]);
             }
 
             let facts = use_def.at_block(block_idx);
+
+            // LiveIn(B) = Use(B) U (LiveOut(B) \ Def(B))
             let mut block_live_in = block_live_out.clone();
             block_live_in.difference_with(&facts.defs);
             block_live_in.union_with(&facts.uses);
 
+            // Requeue the predecessors of any block whose live-in set changes.
+            // Runs until no changes (Fixed point iteration).
             if block_live_in != live_in[block_idx] {
                 live_in[block_idx] = block_live_in;
+
                 for &predecessor in cfg.predecessors_of(block_idx) {
                     if reachable.contains(predecessor) && !queued.contains(predecessor) {
                         queued.insert(predecessor);

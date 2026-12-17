@@ -58,6 +58,7 @@ impl LoanTable {
             return table;
         }
 
+        // TODO should probably make CFG traverasl easier
         let mut bfs = Bfs::new(cfg, BlockIdx::ENTRY);
 
         while let Some(block_idx) = bfs.next(cfg) {
@@ -148,20 +149,29 @@ impl<'f> FunctionChecker<'f> {
     /// still hold this loan, including copies made before a reassignment.
     fn check_loan(&self, loan: &Loan, borrowed: LocalId) {
         let blocks = &self.function.instructions.blocks;
-        let empty = BitSet::new(self.function.locals.len());
 
+        // HoldersIn_{L}(B) ⊆ Locals.
         // For each basic block, stores the locals that may hold the current loan when entering that block.
+        // All initialized to zero at the beginning.
+        // TODO as you can see, for N loans, and B blocks, this allocates N x B x 24 bytes of data.
+        let bb_set = BitSet::new(self.function.locals.len());
         let mut holders_in: IndexVec<BlockIdx, BitSet<LocalId>> =
-            IndexVec::from(vec![empty; blocks.len()]);
+            IndexVec::from(vec![bb_set; blocks.len()]);
 
         // Blocks that need to be analysed or revisited because their incoming holder sets have changed.
+        // We start of with the block that initizalized the loan.
+        // A loan cannot propagate anywhere until it has been created.
+        // Every possible holder must originate from that borrow instruction, directly or through copies.
         let mut worklist = vec![loan.issued_at.block_idx];
 
         while let Some(block_idx) = worklist.pop() {
+            // Obtain the current blocks holder set.
             let block = &blocks[block_idx];
             let mut holders = holders_in[block_idx].clone();
 
+            // We go through each instruction in the block.
             for (inst_idx, inst) in block.instructions.iter_enumerated() {
+                // Stores the location of the current instruction.
                 let at = Location {
                     block_idx,
                     inst_idx,
@@ -169,33 +179,49 @@ impl<'f> FunctionChecker<'f> {
 
                 let facts = InstUseDef::new(inst);
 
+                // H ← H ∩ LiveIn(I)
+                // We only care about holders who are live.
                 holders.intersect_with(self.liveness.before(at));
+
+                // If there is at least one remaining holder, determine whether
+                // current instruction accesses the borrowed variable in a forbidden manner.
                 if !holders.is_empty() {
                     self.check_access(loan, borrowed, at, &facts);
                 }
 
+                // Computes how the current instruction changes the set of holders.
                 Self::update_holders(loan, at, inst, &facts, &mut holders);
             }
 
+            // The location of the block terminator.
             let end = Location {
                 block_idx,
                 inst_idx: block.instructions.next_key(),
             };
 
+            // H ← H ∩ LiveIn(I)
+            // We only care about holders who are live.
             holders.intersect_with(self.liveness.before(end));
+
+            // If no holders remain, there is nothing to propagate to successors from this visit.
             if holders.is_empty() {
                 continue;
             }
 
+            // A terminator can itself access a borrowed variable, for example when branching on a boolean local.
             let facts = InstUseDef::from_terminator(&block.terminator);
             self.check_access(loan, borrowed, end, &facts);
 
-            // Revisit a block only when another holder reaches it.
+            // HoldersIn_{L}(S) ← HoldersIn_{L}(S) ∪ (HoldersOut_{L}(B) ∩ LiveIn(S))
+            // Propagates the current blocks holders to the successor blocks.
             for successor in block.successors() {
+                // The HoldersIn set of the successor.
                 let entry = &mut holders_in[successor];
 
                 let mut changed = false;
+                // Iterate for every holder in the current block.
                 for holder in holders.iter() {
+                    // If the holder is in LiveIn(successor), and it was not already added, add it.
                     if self.liveness.live_in(successor).contains(holder) && !entry.contains(holder)
                     {
                         entry.insert(holder);
@@ -203,6 +229,7 @@ impl<'f> FunctionChecker<'f> {
                     }
                 }
 
+                // Schedule the successor for processing
                 if changed {
                     worklist.push(successor);
                 }
@@ -218,6 +245,8 @@ impl<'f> FunctionChecker<'f> {
         facts: &InstUseDef,
         holders: &mut BitSet<LocalId>,
     ) {
+        // H = ∅ → {r}
+        // When you encounter the instruction that creates the loan, you register its initial holder.
         if at == loan.issued_at {
             holders.insert(loan.borrower);
             return;
@@ -227,6 +256,9 @@ impl<'f> FunctionChecker<'f> {
             return;
         };
 
+        // If an instruction copies a holder into another local, that destination becomes a holder as well.
+        // Otherwise, if an instruction defines a local without copying the current loan into it,
+        // that local can no longer hold the loan afterward.
         if inst
             .kind
             .direct_copy_source()
@@ -240,7 +272,9 @@ impl<'f> FunctionChecker<'f> {
 
     /// Determines how a local is accessed at a given location.
     fn access_kind(&self, local: LocalId, at: Location, facts: &InstUseDef) -> Option<AccessKind> {
+        // If the local we are interested in is in the Def set of the instruction.
         if facts.defs == Some(local) {
+            // Get the instruction.
             let inst = &self.function.instructions.blocks[at.block_idx].instructions[at.inst_idx];
 
             return Some(match inst.kind {
@@ -249,6 +283,7 @@ impl<'f> FunctionChecker<'f> {
             });
         }
 
+        // If the local we are interested in is in the Use set of the instruction.
         if facts.uses.contains(&Some(local)) {
             return Some(
                 self.loan_table
@@ -264,10 +299,12 @@ impl<'f> FunctionChecker<'f> {
 
     /// Checks whether an access conflicts with an active loan.
     fn check_access(&self, loan: &Loan, borrowed: LocalId, at: Location, facts: &InstUseDef) {
+        // Determines whether there was an access, and if so what kind.
         let Some(access) = self.access_kind(borrowed, at, facts) else {
             return;
         };
 
+        // If the access does not conflict with the Loan, we are good.
         if !access.conflicts_with(loan.kind) {
             return;
         }

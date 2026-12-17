@@ -194,8 +194,10 @@ impl InstUseDef {
 
 impl BlockUseDef {
     pub fn new(bb: &basic_block::BasicBlock, local_count: usize) -> Self {
+        // Get the Use Def set of the block terminator.
         let terminator = InstUseDef::from_terminator(&bb.terminator);
 
+        // For each instruction and the terminator generate the Use Def.
         let instructions: IndexVec<InstIdx, InstUseDef> = bb
             .instructions
             .iter()
@@ -203,16 +205,19 @@ impl BlockUseDef {
             .chain(std::iter::once(terminator))
             .collect();
 
+        // Use and Def set for the block.
         let mut uses = BitSet::new(local_count);
         let mut defs = BitSet::new(local_count);
 
         for set in &instructions {
+            // Use(B) = U_{I\in B} (Use(I) \ U_{J\in B: J<I} Def(J)).
             for local in set.uses.into_iter().flatten() {
                 if !defs.contains(local) {
                     uses.insert(local);
                 }
             }
 
+            // Def(B) = U_{I\in B} Def(I).
             if let Some(local) = set.defs {
                 defs.insert(local);
             }

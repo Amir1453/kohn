@@ -18,13 +18,20 @@ pub trait EnforceBorrow {
 /// The kinda of access that was performed.
 #[derive(Copy, Clone)]
 enum AccessKind {
+    /// A read access.
     Read,
+    /// A write access.
     Write,
+    /// A borrow, mutable or shared.
     Borrow(kirie::BorrowKind),
+    /// Invalidation of the lifetime.
     StorageDead,
 }
 
 impl AccessKind {
+    /// Decides whether the access kind conflicts with the kind of borrow that was done.
+    /// A write, lifetime invalidation, and a mutable borrow conflict on any active loan.
+    /// Or, if the existing loan is mutable, every direct access conflicts.
     fn conflicts_with(self, kind: kirie::BorrowKind) -> bool {
         matches!(
             self,
